@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CatSortGame } from "@/components/cat-sort-game";
 import { CountingGame } from "@/components/counting-game";
 import { DrawingApp } from "@/components/drawing-app";
 import { GameMenu, type MenuPick } from "@/components/game-menu";
@@ -28,6 +29,9 @@ export function GameApp() {
   }
   if (view === "match") {
     return <MatchingGame onExit={() => setView("menu")} />;
+  }
+  if (view === "cat-sort") {
+    return <CatSortGame onExit={() => setView("menu")} />;
   }
   return <GameMenu onPick={setView} />;
 }

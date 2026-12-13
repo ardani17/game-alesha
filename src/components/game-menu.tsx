@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { BookOpen, Calculator, Palette, Puzzle, RefreshCw, Type } from "lucide-react";
+import { BookOpen, Calculator, Cat as CatIcon, Palette, Puzzle, RefreshCw, Type } from "lucide-react";
 import { Browser } from "@capacitor/browser";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { CatArt } from "@/components/cat-sort-game";
 import { ColoringSvg } from "@/components/coloring-svg";
 import { COLORING_PAGES, suggestedFills } from "@/lib/coloring-pages";
+import type { Cat } from "@/lib/cat-sort";
 import { openSound } from "@/lib/sounds";
 import APP_CONFIG from "@/data/app-config.json";
 
@@ -23,7 +25,14 @@ const LETTER_COLORS = [
 
 const TITLE = "Game Alesha";
 
-export type MenuPick = "draw" | "count" | "letters" | "read" | "match";
+/** Pratinjau kartu Susun Kucing: dua kucing terlihat + satu masih misteri. */
+const CAT_SORT_PREVIEW: Cat[] = [
+  { color: "merah", revealed: true },
+  { color: "biru", revealed: true },
+  { color: "hijau", revealed: false },
+];
+
+export type MenuPick = "draw" | "count" | "letters" | "read" | "match" | "cat-sort";
 
 /* ------------------------ pembaruan otomatis (GitHub) ------------------------ */
 
@@ -409,6 +418,35 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
             </div>
             <p className="text-center text-xs font-semibold text-white/95">
               Jodohkan gambar yang sama
+            </p>
+          </motion.button>
+
+          {/* Susun Kucing (pindahkan kucing sesuai warna) */}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.04, rotate: 1 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={() => pick("cat-sort")}
+            aria-label="Susun Kucing"
+            className="flex flex-col rounded-3xl border-4 border-white bg-gradient-to-br from-violet-300 via-purple-300 to-fuchsia-300 p-3 shadow-[0_8px_0_rgba(109,40,217,0.18)]"
+          >
+            <div className="grid aspect-square place-items-center rounded-2xl bg-white/35 p-3">
+              <div className="flex h-full w-full items-end justify-center gap-1 rounded-xl bg-[#4C1D95]/15 p-1.5 ring-1 ring-white/50">
+                {CAT_SORT_PREVIEW.map((cat) => (
+                  <div key={cat.color} className="h-[85%] w-1/3">
+                    <CatArt cat={cat} />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-center gap-1.5">
+              <CatIcon className="h-5 w-5 text-white" strokeWidth={2.4} />
+              <p className="text-lg font-extrabold text-white drop-shadow-md">
+                Susun Kucing
+              </p>
+            </div>
+            <p className="text-center text-xs font-semibold text-white/95">
+              Kumpulkan kucing sewarna
             </p>
           </motion.button>
         </div>
