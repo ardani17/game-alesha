@@ -4,6 +4,16 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.8] - 2026-12-13
+
+### Ditambahkan
+
+- Suara **meong** pendek setiap kali kucing dipilih di **Susun Kucing**,
+  menggantikan bunyi klik: nada naik lalu turun lewat saringan vokal, dibuat
+  langsung oleh Web Audio tanpa berkas audio baru. Membatalkan pilihan dan
+  memindahkan kucing tetap memakai bunyi klik dan "pop", dan memilih kucing
+  tetap berfungsi saat suara aplikasi dimatikan.
+
 ## [1.0.7] - 2026-12-13
 
 ### Diperbaiki
