@@ -10,8 +10,14 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 
 - Pembaruan di Android kembali mengunduh APK **di dalam aplikasi** lewat
   Filesystem native (tidak terhalang CORS) dengan bilah progres; tautan
-  browser hanya menjadi cadangan. URL rilis dibatasi ke HTTPS di domain
-  GitHub.
+  browser hanya menjadi cadangan. Hanya URL rilis HTTPS di domain GitHub
+  yang dipakai (pengalihan unduhan ditangani GitHub, dan pemasang Android
+  tetap memverifikasi tanda tangan APK), pemeriksaan rilis berhenti setelah
+  15 detik, dan tag yang tidak bisa dibandingkan dilaporkan sebagai rilis
+  tidak valid — bukan "sudah versi terbaru" atau masalah koneksi.
+- APK baru menghapus service worker dan cache WebView yang didaftarkan build
+  lama (data gambar di localStorage tetap), sehingga tidak menyajikan aset
+  versi lama.
 - Status mute kini konsisten antar game (dimulai dari status global), suara
   lafal ikut berhenti saat mute/keluar, dan "Hebat!" tidak lagi berbunyi di
   ronde berikutnya setelah menekan "Lagi".
@@ -20,6 +26,8 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
   yang terlambat, dan warna dari penyimpanan v1 dimigrasikan ke mesin krayon.
 - Menyamakan: pasangan salah kini hanya bergoyang lembut (bunyi undo pada
   jawaban salah dihapus), sesuai janji "tanpa hukuman".
+- Membaca: huruf yang salah juga tidak lagi membunyikan nada gagal,
+  konsisten dengan "tanpa hukuman" di Menyamakan.
 - Berhitung dan Menyamakan memakai satu sumber data benda
   (`src/data/benda.json`), menghapus duplikasi nama/emoji/audio.
 - Tanpa `ANDROID_KEYSTORE_BASE64`, rilis gagal alih-alih menerbitkan APK
@@ -35,6 +43,9 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
   menunggu persetujuan.
 - README, SECURITY.md, manifest PWA, dan data TTS diselaraskan dengan fitur
   saat ini (6 game, berhitung 1–10, 87 klip suara).
+- Pratinjau lokal memakai `npm start` (`serve`) karena `next start` tidak
+  mendukung `output: "export"`; `npm run typecheck` dan `npm test` ikut
+  dijalankan sebelum rilis.
 
 ## [1.0.10] - 2026-12-13
 

@@ -42,8 +42,12 @@ interface InstallApkPlugin {
 }
 const InstallApk = registerPlugin<InstallApkPlugin>("InstallApk");
 
+type Version = [number, number, number];
+
 interface RilisInfo {
   versi: string;
+  /** `versi` yang sudah diurai — dipakai sekali saja saat membaca rilis */
+  parts: Version;
   halaman: string;
   apkUrl: string | null;
 }
@@ -58,19 +62,16 @@ type UpdState =
   | { status: "gagal"; msg: string; halaman?: string; apkUrl?: string };
 
 /** "1.2.0" > "1.1.9"? bandingkan per bagian angka */
-function versionParts(v: string): [number, number, number] | null {
+function versionParts(v: string): Version | null {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
   return match
     ? [Number(match[1]), Number(match[2]), Number(match[3])]
     : null;
 }
 
-function isNewer(a: string, b: string) {
-  const pa = versionParts(a);
-  const pb = versionParts(b);
-  if (!pa || !pb) return false;
+function isNewer(a: Version, b: Version) {
   for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] > pb[i];
+    if (a[i] !== b[i]) return a[i] > b[i];
   }
   return false;
 }
@@ -101,7 +102,9 @@ function readRelease(raw: unknown): RilisInfo | null {
   if (!raw || typeof raw !== "object" || !("tag_name" in raw)) return null;
   const tag = typeof raw.tag_name === "string" ? raw.tag_name : "";
   const versi = tag.replace(/^v/, "").trim();
-  if (!versi) return null;
+  // tag yang tidak bisa dibandingkan harus dilaporkan, bukan dianggap "paling baru"
+  const parts = versionParts(versi);
+  if (!parts) return null;
   const halaman =
     "html_url" in raw ? trustedGithubUrl(raw.html_url) : null;
   let apkUrl: string | null = null;
@@ -123,24 +126,39 @@ function readRelease(raw: unknown): RilisInfo | null {
   }
   return {
     versi,
+    parts,
     halaman:
       halaman ?? `https://github.com/${APP_CONFIG.githubRepo}/releases/latest`,
     apkUrl,
   };
 }
 
+/** respons rilis yang bentuknya tidak bisa dipercaya */
+class RilisTidakValid extends Error {}
+
 async function ambilRilisTerbaru(): Promise<RilisInfo | null> {
   const repo = APP_CONFIG.githubRepo;
   if (!repo || repo === "USERNAME/REPO") return null;
-  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json" },
-    cache: "no-store",
-  });
-  if (!r.ok) throw new Error(String(r.status));
-  const rilis = readRelease(await r.json());
-  if (!rilis) throw new Error("rilis tidak valid");
-  return rilis;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), RELEASE_TIMEOUT_MS);
+  try {
+    const r = await fetch(
+      `https://api.github.com/repos/${repo}/releases/latest`,
+      {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        signal: ctrl.signal,
+      }
+    );
+    if (!r.ok) throw new Error(String(r.status));
+    const rilis = readRelease(await r.json());
+    if (!rilis) throw new RilisTidakValid("rilis tidak valid");
+    return rilis;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
+
 
 async function cekPembaruan(): Promise<UpdState> {
   try {
@@ -151,14 +169,28 @@ async function cekPembaruan(): Promise<UpdState> {
         msg: "Repo GitHub belum diatur di src/data/app-config.json",
       };
     }
-    if (isNewer(rilis.versi, APP_CONFIG.version)) {
+    const current = versionParts(APP_CONFIG.version);
+    if (!current) {
+      return { status: "gagal", msg: "Versi aplikasi tidak valid" };
+    }
+    if (isNewer(rilis.parts, current)) {
       return { status: "ada", rilis };
     }
     return { status: "ok", msg: `Sudah versi terbaru (v${APP_CONFIG.version})` };
-  } catch {
+  } catch (error) {
+    if (error instanceof RilisTidakValid) {
+      return {
+        status: "gagal",
+        msg: "Rilis terbaru tidak dikenali — unduh manual dari halaman rilis:",
+        halaman: `https://github.com/${APP_CONFIG.githubRepo}/releases/latest`,
+      };
+    }
     return { status: "gagal", msg: "Tidak bisa cek — perlu internet" };
   }
 }
+
+/** batas waktu pemeriksaan rilis — tombol tidak boleh macet di status "cek" */
+const RELEASE_TIMEOUT_MS = 15_000;
 
 const APK_DIR = "updates";
 const APK_FILE = "pembaruan-gamealesha.apk";

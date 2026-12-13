@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fredoka } from "next/font/google";
 import "./globals.css";
 import { AppSerwist } from "@/components/app-serwist";
+import { APP_DESCRIPTION } from "@/lib/app-meta";
 import { Toaster } from "@/components/ui/toaster";
 
 const fredoka = Fredoka({
@@ -12,8 +13,7 @@ const fredoka = Fredoka({
 
 export const metadata: Metadata = {
   title: "Game Alesha — Bermain & Belajar untuk Balita",
-  description:
-    "Kumpulan permainan balita: menggambar & mewarnai, berhitung 1–10, belajar huruf A–Z, membaca kata, menyamakan gambar, dan susun kucing — dengan suara Bahasa Indonesia. Bisa diinstal dan jalan offline.",
+  description: APP_DESCRIPTION,
   keywords: [
     "mewarnai",
     "menggambar",

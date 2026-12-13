@@ -6,6 +6,7 @@ import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import { Confetti } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
 import { useMuted } from "@/hooks/use-muted";
+import { useSpeechTimer } from "@/hooks/use-speech-timer";
 import { clickSound, popSound, tadaSound } from "@/lib/sounds";
 import { playVoice, stopVoice } from "@/lib/tts";
 import WORDS from "@/data/reading.json";
@@ -52,10 +53,11 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
   const [placed, setPlaced] = useState(0);
   const [usedTiles, setUsedTiles] = useState<number[]>([]);
   const { muted, toggle: toggleMute } = useMuted();
+  const { schedule: speakLater, cancel: cancelSpeech } = useSpeechTimer();
   const [done, setDone] = useState(false);
   const [shake, setShake] = useState<number | null>(null);
   const advanceTimer = useRef<number | null>(null);
-  const speechTimer = useRef<number | null>(null);
+  const shakeTimer = useRef<number | null>(null);
 
   const kataUrl = `/audio/membaca/kata/${word.word.toLowerCase()}.mp3`;
 
@@ -73,7 +75,7 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
   useEffect(
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-      if (speechTimer.current) window.clearTimeout(speechTimer.current);
+      if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
       stopVoice();
     },
     []
@@ -81,10 +83,12 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
 
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-    if (speechTimer.current) window.clearTimeout(speechTimer.current);
+    if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
     advanceTimer.current = null;
-    speechTimer.current = null;
+    shakeTimer.current = null;
+    cancelSpeech();
     stopVoice();
+    setShake(null);
     setDone(false);
     setPlaced(0);
     setUsedTiles([]);
@@ -105,18 +109,19 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
         setDone(true);
         tadaSound();
         // setelah fanfare: "Hebat! Apel!"
-        speechTimer.current = window.setTimeout(() => {
+        speakLater(1000, () => {
           playVoice(
             ["/audio/berhitung/hebat.mp3", kataUrl],
             `Hebat! ${word.word}!`
           );
-        }, 1000);
+        });
         advanceTimer.current = window.setTimeout(nextRound, 4600);
       }
     } else {
       // huruf belum tepat: goyang lembut, tanpa hukuman
       setShake(tileIdx);
-      window.setTimeout(
+      if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+      shakeTimer.current = window.setTimeout(
         () => setShake((s) => (s === tileIdx ? null : s)),
         450
       );

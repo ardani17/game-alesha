@@ -7,6 +7,7 @@ import { Confetti, SparkleLayer } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
 import { useMuted } from "@/hooks/use-muted";
 import { useSparkleBursts } from "@/hooks/use-sparkle-bursts";
+import { useSpeechTimer } from "@/hooks/use-speech-timer";
 import {
   clickSound,
   openSound,
@@ -77,8 +78,8 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
   const [done, setDone] = useState(false);
   const itemsRef = useRef<HTMLDivElement>(null);
   const { bursts, addSparkle } = useSparkleBursts(itemsRef);
+  const { schedule: speakLater, cancel: cancelSpeech } = useSpeechTimer();
   const advanceTimer = useRef<number | null>(null);
-  const speechTimer = useRef<number | null>(null);
 
   const count = tapped.length;
   const complete = count === round.n;
@@ -89,7 +90,6 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
   useEffect(
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-      if (speechTimer.current) window.clearTimeout(speechTimer.current);
       stopVoice();
     },
     []
@@ -108,9 +108,8 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
 
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-    if (speechTimer.current) window.clearTimeout(speechTimer.current);
     advanceTimer.current = null;
-    speechTimer.current = null;
+    cancelSpeech();
     stopVoice();
     setDone(false);
     setTapped([]);
@@ -140,7 +139,7 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
       setDone(true);
       tadaSound();
       // setelah fanfare: "Hebat! {n} {nama}" dengan suara Indonesia
-      speechTimer.current = window.setTimeout(() => {
+      speakLater(1000, () => {
         playVoice(
           [
             "/audio/berhitung/hebat.mp3",
@@ -149,7 +148,7 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
           ],
           `Hebat! ${ANGKA[round.n - 1]} ${round.name}!`
         );
-      }, 1000);
+      });
       // beri waktu frasa selesai terdengar sebelum ronde berikutnya
       advanceTimer.current = window.setTimeout(nextRound, 5200);
     }
@@ -250,7 +249,11 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
                     }
               }
               onPointerDown={(e) => tapItem(i, e)}
-              aria-label={`Hitung ${round.name} nomor ${tapped.length + (isTapped ? 0 : 1)}`}
+              aria-label={
+                isTapped
+                  ? `Hitung ${round.name}, urutan ${order + 1}`
+                  : `Hitung ${round.name} nomor ${i + 1}`
+              }
               className={`relative grid touch-manipulation place-items-center rounded-3xl bg-white shadow-[0_6px_0_rgba(180,120,0,0.15)] ring-2 ring-amber-100 transition-shadow hover:ring-amber-200 ${
                 dense
                   ? "h-16 w-16 text-4xl sm:h-20 sm:w-20 sm:text-5xl"

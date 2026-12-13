@@ -7,6 +7,7 @@ import { Confetti, SparkleLayer } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
 import { useMuted } from "@/hooks/use-muted";
 import { useSparkleBursts } from "@/hooks/use-sparkle-bursts";
+import { useSpeechTimer } from "@/hooks/use-speech-timer";
 import {
   clickSound,
   openSound,
@@ -103,10 +104,10 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   const [shake, setShake] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const { bursts, addSparkle } = useSparkleBursts(boardRef);
+  const { schedule: speakLater, cancel: cancelSpeech } = useSpeechTimer();
   const targetRefs = useRef(new Map<string, HTMLDivElement>());
   const advanceTimer = useRef<number | null>(null);
   const shakeTimer = useRef<number | null>(null);
-  const speechTimer = useRef<number | null>(null);
 
   const total = round.cards.length;
 
@@ -115,7 +116,6 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
       if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
-      if (speechTimer.current) window.clearTimeout(speechTimer.current);
       stopVoice();
     },
     []
@@ -137,10 +137,12 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
 
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-    if (speechTimer.current) window.clearTimeout(speechTimer.current);
+    if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
     advanceTimer.current = null;
-    speechTimer.current = null;
+    shakeTimer.current = null;
+    cancelSpeech();
     stopVoice();
+    setShake(null);
     setDone(false);
     setMatched([]);
     targetRefs.current.clear();
@@ -207,12 +209,12 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     if (next.length === total) {
       setDone(true);
       tadaSound();
-      speechTimer.current = window.setTimeout(() => {
+      speakLater(1000, () => {
         playVoice(
           "/audio/berhitung/hebat.mp3",
           "Hebat! Semua pasangan ketemu!"
         );
-      }, 1000);
+      });
       advanceTimer.current = window.setTimeout(nextRound, 5200);
     }
   };

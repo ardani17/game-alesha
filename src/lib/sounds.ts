@@ -9,20 +9,21 @@ export function setMuted(m: boolean) {
   muted = m;
   if (m) {
     stopMeows();
-    stopSynthMeows();
-    stopTones();
+    stopSources(meowSources);
+    stopSources(activeTones);
   }
 }
 
-function stopTones() {
-  for (const osc of activeTones) {
+/** hentikan semua sumber terjadwal dengan aman, lalu kosongkan daftarnya */
+function stopSources<T extends AudioScheduledSourceNode>(sources: Set<T>) {
+  for (const node of sources) {
     try {
-      osc.stop();
+      node.stop();
     } catch {
       /* already stopped */
     }
   }
-  activeTones.clear();
+  sources.clear();
 }
 
 export function isMuted() {
@@ -222,17 +223,6 @@ function stopMeows() {
   } catch {
     /* ignore */
   }
-}
-
-function stopSynthMeows() {
-  for (const node of meowSources) {
-    try {
-      node.stop();
-    } catch {
-      /* already stopped */
-    }
-  }
-  meowSources.clear();
 }
 
 /** Meow pendek saat kucing dipilih: rekaman asli dengan variasi nada kecil. */

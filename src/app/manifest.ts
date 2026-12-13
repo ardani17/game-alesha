@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { APP_DESCRIPTION } from "@/lib/app-meta";
 
 // wajib untuk output: "export" (Capacitor)
 export const dynamic = "force-static";
@@ -7,8 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Game Alesha",
     short_name: "Game Alesha",
-    description:
-      "Permainan balita: menggambar & mewarnai, berhitung 1–10, belajar huruf A–Z, membaca kata, menyamakan gambar, dan susun kucing. Bisa diinstal dan jalan offline.",
+    description: APP_DESCRIPTION,
     id: "/",
     start_url: "/",
     scope: "/",
