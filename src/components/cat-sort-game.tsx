@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Confetti } from "@/components/confetti";
 import { clickSound, popSound, tadaSound, undoSound } from "@/lib/sounds";
@@ -123,10 +123,43 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [message, setMessage] = useState("");
 
+  /** Pembungkus grid rak: sumber dan tujuan diukur dari sini. */
+  const gridRef = useRef<HTMLDivElement>(null);
+  /** Animasi perpindahan yang sedang berjalan; kosong berarti papan bebas diketuk. */
+  const flightRef = useRef<Animation | null>(null);
+  /** Langkah yang menunggu kucing mendarat. */
+  const landRef = useRef<(() => void) | null>(null);
+  /** Rak yang dinaikkan selama kucing terbang di depan rak lain. */
+  const raisedRef = useRef<HTMLElement | null>(null);
+
   const won = isWon(board);
   const lastLevel = level === LEVEL_COUNT;
 
+  const lowerShelf = useCallback(() => {
+    const shelf = raisedRef.current;
+    raisedRef.current = null;
+    if (!shelf) return;
+    shelf.style.position = "";
+    shelf.style.zIndex = "";
+  }, []);
+
+  /** Hentikan penerbangan tanpa menerapkan langkahnya. */
+  const abortFlight = useCallback(() => {
+    landRef.current = null;
+    const animation = flightRef.current;
+    flightRef.current = null;
+    if (animation) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    lowerShelf();
+  }, [lowerShelf]);
+
+  // Ulangi/Menu saat kucing terbang tidak boleh mendarat di papan baru.
+  useEffect(() => abortFlight, [abortFlight]);
+
   const reset = (nextLevel: number) => {
+    abortFlight();
     setLevel(nextLevel);
     setBoard(startLevel(nextLevel));
     setSelected(null);
@@ -134,7 +167,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
   };
 
   const tapShelf = (index: number) => {
-    if (won) return;
+    if (won || flightRef.current) return;
     const shelf = board[index];
 
     if (selected === null) {
@@ -159,7 +192,8 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
       return;
     }
 
-    const next = moveCat(board, selected, index);
+    const from = selected;
+    const next = moveCat(board, from, index);
     if (next === board) {
       undoSound();
       setMessage("Pilih rak kosong atau warna yang sama.");
@@ -167,10 +201,73 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
     }
 
     popSound();
-    setBoard(next);
-    setSelected(null);
-    setMessage("");
-    if (isWon(next)) tadaSound();
+
+    const land = (): void => {
+      if (landRef.current !== land) return;
+      landRef.current = null;
+      const animation = flightRef.current;
+      flightRef.current = null;
+      if (animation) {
+        animation.onfinish = null;
+        animation.cancel();
+      }
+      lowerShelf();
+      setBoard(next);
+      setSelected(null);
+      setMessage("");
+      if (isWon(next)) tadaSound();
+    };
+
+    const grid = gridRef.current;
+    const sourceEl =
+      grid?.querySelector<HTMLElement>(`[data-slot="${from}-${board[from].length - 1}"]`) ?? null;
+    const targetEl =
+      grid?.querySelector<HTMLElement>(`[data-slot="${index}-${board[index].length}"]`) ?? null;
+    const sourceRect = sourceEl?.getBoundingClientRect() ?? null;
+    const targetRect = targetEl?.getBoundingClientRect() ?? null;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Tanpa ukuran, tanpa API animasi, atau saat gerak dikurangi: langsung mendarat.
+    if (
+      !sourceEl ||
+      !targetEl ||
+      !sourceRect ||
+      !targetRect ||
+      sourceRect.width === 0 ||
+      sourceRect.height === 0 ||
+      targetRect.width === 0 ||
+      targetRect.height === 0 ||
+      typeof sourceEl.animate !== "function" ||
+      reduceMotion
+    ) {
+      landRef.current = land;
+      land();
+      return;
+    }
+
+    const shelfEl = sourceEl.closest<HTMLElement>("button");
+    if (shelfEl) {
+      raisedRef.current = shelfEl;
+      shelfEl.style.position = "relative";
+      shelfEl.style.zIndex = "1";
+    }
+
+    const dx =
+      targetRect.left + targetRect.width / 2 - (sourceRect.left + sourceRect.width / 2);
+    const dy = targetRect.top + targetRect.height / 2 - (sourceRect.top + sourceRect.height / 2);
+    const animation = sourceEl.animate(
+      [
+        { transform: "translate(0px, 0px)" },
+        { transform: `translate(${dx}px, ${dy}px)` },
+      ],
+      { duration: 280, easing: "ease-in-out", fill: "forwards" }
+    );
+
+    flightRef.current = animation;
+    landRef.current = land;
+    animation.onfinish = land;
   };
 
   return (
@@ -228,7 +325,10 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
 
       <main className="relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-3 pb-8 sm:px-4">
         <div className="my-auto flex w-full flex-col">
-          <div className="mx-auto grid w-full max-w-md grid-cols-3 gap-2 sm:gap-3">
+          <div
+            ref={gridRef}
+            className="mx-auto grid w-full max-w-md grid-cols-3 gap-2 sm:gap-3"
+          >
             {board.map((shelf, index) => {
               const isSelected = selected === index;
               return (
@@ -253,6 +353,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
                       return (
                         <div
                           key={slot}
+                          data-slot={`${index}-${slot}`}
                           className="flex min-h-0 flex-1 items-center justify-center"
                         >
                           {cat && <CatArt cat={cat} />}
