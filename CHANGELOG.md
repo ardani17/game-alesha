@@ -4,7 +4,7 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
-## [Unreleased]
+## [1.0.11] - 2026-12-14
 
 ### Diperbaiki
 
