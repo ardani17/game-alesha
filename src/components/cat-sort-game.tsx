@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Confetti } from "@/components/confetti";
-import { clickSound, popSound, tadaSound, undoSound } from "@/lib/sounds";
+import { clickSound, meowSound, popSound, tadaSound, undoSound } from "@/lib/sounds";
 import {
   LEVEL_COUNT,
   SHELF_CAPACITY,
@@ -173,7 +173,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
     if (selected === null) {
       // rak kosong tanpa seleksi bukan pilihan apa pun
       if (shelf.length === 0) return;
-      clickSound();
+      meowSound();
       setSelected(index);
       setMessage("");
       return;

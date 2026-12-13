@@ -66,6 +66,38 @@ export function popSound(pitch = 1) {
   tone({ freq: 520 * pitch, endFreq: 180 * pitch, dur: 0.13, type: "triangle" });
 }
 
+/** One short "meow" when a cat is picked: rising then falling pitch, vowel filter. */
+export function meowSound() {
+  const a = ac();
+  if (!a || muted) return;
+  const t0 = a.currentTime;
+  const osc = a.createOscillator();
+  const filter = a.createBiquadFilter();
+  const g = a.createGain();
+
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(430, t0);
+  osc.frequency.exponentialRampToValueAtTime(680, t0 + 0.09);
+  osc.frequency.exponentialRampToValueAtTime(320, t0 + 0.38);
+
+  filter.type = "lowpass";
+  filter.Q.setValueAtTime(1.2, t0);
+  filter.frequency.setValueAtTime(950, t0);
+  filter.frequency.exponentialRampToValueAtTime(2100, t0 + 0.09);
+  filter.frequency.exponentialRampToValueAtTime(700, t0 + 0.38);
+
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.11, t0 + 0.025);
+  g.gain.setValueAtTime(0.11, t0 + 0.14);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
+
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(a.destination);
+  osc.start(t0);
+  osc.stop(t0 + 0.39);
+}
+
 /** Gentle click for tool buttons */
 export function clickSound() {
   tone({ freq: 700, endFreq: 500, dur: 0.07, type: "square", gain: 0.12 });
