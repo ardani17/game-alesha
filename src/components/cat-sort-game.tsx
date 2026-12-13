@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Confetti } from "@/components/confetti";
-import { clickSound, meowSound, popSound, tadaSound, undoSound } from "@/lib/sounds";
+import {
+  clickSound,
+  meowSound,
+  popSound,
+  preloadMeow,
+  tadaSound,
+  undoSound,
+} from "@/lib/sounds";
 import {
   LEVEL_COUNT,
   SHELF_CAPACITY,
@@ -157,6 +164,11 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
 
   // Ulangi/Menu saat kucing terbang tidak boleh mendarat di papan baru.
   useEffect(() => abortFlight, [abortFlight]);
+
+  // Meow rekaman diunduh sekali di awal agar ketukan pertama langsung bunyi.
+  useEffect(() => {
+    preloadMeow();
+  }, []);
 
   const reset = (nextLevel: number) => {
     abortFlight();

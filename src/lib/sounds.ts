@@ -4,6 +4,7 @@ let muted = false;
 
 export function setMuted(m: boolean) {
   muted = m;
+  if (m) stopMeows();
 }
 
 export function isMuted() {
@@ -66,36 +67,161 @@ export function popSound(pitch = 1) {
   tone({ freq: 520 * pitch, endFreq: 180 * pitch, dur: 0.13, type: "triangle" });
 }
 
-/** One short "meow" when a cat is picked: rising then falling pitch, vowel filter. */
+/** Noise 0,5 s sekali per aplikasi: tekstur napas pada meow. */
+let noiseBuf: AudioBuffer | null = null;
+function getNoiseBuf(a: AudioContext): AudioBuffer {
+  if (!noiseBuf || noiseBuf.sampleRate !== a.sampleRate) {
+    const len = Math.floor(a.sampleRate * 0.5);
+    noiseBuf = a.createBuffer(1, len, a.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+
+/**
+ * "Meow" pendek saat kucing dipilih. Yang membuatnya terdengar seperti
+ * kucing adalah forman: sumber gigi gergaji (pita suara) dengan kontur
+ * naik-turun plus vibrato, disaring dua bandpass vokal yang bergeser
+ * "mi-a-u" (F1 450→850→500 Hz, F2 1900→2400→1400 Hz). Satu lowpass saja
+ * hanya menyisakan desis gergaji — terdengar seperti beep sintetis.
+ */
+function meowGraph(a: AudioContext, dest: AudioNode, t0: number) {
+  const dur = 0.5;
+  const out = a.createGain();
+  const src = a.createOscillator();
+
+  // kontur "me-ow": naik saat mulut terbuka, lalu turun di akhir
+  src.type = "sawtooth";
+  src.frequency.setValueAtTime(400, t0);
+  src.frequency.exponentialRampToValueAtTime(650, t0 + 0.1);
+  src.frequency.exponentialRampToValueAtTime(560, t0 + 0.22);
+  src.frequency.exponentialRampToValueAtTime(340, t0 + dur);
+
+  // vibrato ~7 Hz supaya nadanya terasa hidup, bukan nada datar
+  const lfo = a.createOscillator();
+  const lfoAmt = a.createGain();
+  lfo.frequency.value = 7;
+  lfoAmt.gain.setValueAtTime(0, t0);
+  lfoAmt.gain.linearRampToValueAtTime(16, t0 + 0.12);
+  lfoAmt.gain.linearRampToValueAtTime(0, t0 + dur);
+  lfo.connect(lfoAmt).connect(src.frequency);
+
+  // dua forman paralel: di sinilah warna vokal "kucing" terbentuk
+  const f1 = a.createBiquadFilter();
+  f1.type = "bandpass";
+  f1.Q.value = 7;
+  f1.frequency.setValueAtTime(450, t0);
+  f1.frequency.exponentialRampToValueAtTime(850, t0 + 0.1);
+  f1.frequency.exponentialRampToValueAtTime(500, t0 + dur);
+
+  const f2 = a.createBiquadFilter();
+  f2.type = "bandpass";
+  f2.Q.value = 9;
+  f2.frequency.setValueAtTime(1900, t0);
+  f2.frequency.exponentialRampToValueAtTime(2400, t0 + 0.1);
+  f2.frequency.exponentialRampToValueAtTime(1400, t0 + dur);
+
+  const g1 = a.createGain();
+  const g2 = a.createGain();
+  g1.gain.value = 1;
+  g2.gain.value = 0.55;
+
+  // sedikit sumber kering ber-lowpass: memberi badan tanpa mengaburkan forman
+  const dry = a.createGain();
+  const dryLp = a.createBiquadFilter();
+  dryLp.type = "lowpass";
+  dryLp.frequency.value = 4000;
+  dry.gain.value = 0.12;
+
+  src.connect(f1).connect(g1).connect(out);
+  src.connect(f2).connect(g2).connect(out);
+  src.connect(dryLp).connect(dry).connect(out);
+
+  // desis napas halus saat mulut membuka
+  const noise = a.createBufferSource();
+  noise.buffer = getNoiseBuf(a);
+  noise.loop = true;
+  const hp = a.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 1800;
+  const ng = a.createGain();
+  ng.gain.setValueAtTime(0.0001, t0);
+  ng.gain.exponentialRampToValueAtTime(0.05, t0 + 0.04);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+  noise.connect(hp).connect(ng).connect(out);
+
+  out.gain.setValueAtTime(0.0001, t0);
+  out.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03);
+  out.gain.setValueAtTime(0.16, t0 + 0.3);
+  out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  out.connect(dest);
+
+  src.start(t0);
+  lfo.start(t0);
+  noise.start(t0);
+  src.stop(t0 + dur + 0.05);
+  lfo.stop(t0 + dur + 0.05);
+  noise.stop(t0 + dur + 0.05);
+}
+
+/* ------------------------------ suara kucing ------------------------------ */
+
+/**
+ * Meow asli rekaman kucing (CC0 — sumber di public/audio/kucing/CREDITS.md),
+ * diputar lewat <audio> supaya terdengar persis seperti kucing sungguhan.
+ * Bila berkas gagal dimuat, jatuh ke sintesis forman di bawah.
+ */
+const MEOW_CLIP = "/audio/kucing/meow-3.mp3";
+let meowClip: HTMLAudioElement | null = null;
+
+function getMeow(): HTMLAudioElement {
+  if (!meowClip) {
+    meowClip = new Audio(MEOW_CLIP);
+    meowClip.preload = "auto";
+    meowClip.volume = 0.85;
+  }
+  return meowClip;
+}
+
+/** Muat meow di awal supaya ketukan pertama tidak menunggu unduhan. */
+export function preloadMeow() {
+  if (typeof window === "undefined") return;
+  try {
+    getMeow().load();
+  } catch {
+    /* audio tidak tersedia */
+  }
+}
+
+function stopMeows() {
+  try {
+    meowClip?.pause();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Meow pendek saat kucing dipilih: rekaman asli dengan variasi nada kecil. */
 export function meowSound() {
+  if (muted) return;
+  try {
+    const clip = getMeow();
+    clip.currentTime = 0;
+    clip.playbackRate = 0.94 + Math.random() * 0.12;
+    const p = clip.play();
+    if (p) p.catch(synthMeow);
+  } catch {
+    synthMeow();
+  }
+}
+
+/** Cadangan bila berkas meow tidak bisa diputar (mis. aset belum terunduh). */
+function synthMeow() {
+  if (muted) return;
   const a = ac();
-  if (!a || muted) return;
-  const t0 = a.currentTime;
-  const osc = a.createOscillator();
-  const filter = a.createBiquadFilter();
-  const g = a.createGain();
-
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(430, t0);
-  osc.frequency.exponentialRampToValueAtTime(680, t0 + 0.09);
-  osc.frequency.exponentialRampToValueAtTime(320, t0 + 0.38);
-
-  filter.type = "lowpass";
-  filter.Q.setValueAtTime(1.2, t0);
-  filter.frequency.setValueAtTime(950, t0);
-  filter.frequency.exponentialRampToValueAtTime(2100, t0 + 0.09);
-  filter.frequency.exponentialRampToValueAtTime(700, t0 + 0.38);
-
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(0.11, t0 + 0.025);
-  g.gain.setValueAtTime(0.11, t0 + 0.14);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
-
-  osc.connect(filter);
-  filter.connect(g);
-  g.connect(a.destination);
-  osc.start(t0);
-  osc.stop(t0 + 0.39);
+  if (!a) return;
+  meowGraph(a, a.destination, a.currentTime + 0.01);
 }
 
 /** Gentle click for tool buttons */
