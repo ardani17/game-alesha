@@ -4,6 +4,20 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.7] - 2026-12-13
+
+### Diperbaiki
+
+- Perpindahan kucing di **Susun Kucing** sekarang terlihat: kucing bergeser
+  dari rak asal ke rak tujuan selama 280 ms dan mendarat tepat di atas kucing
+  tujuan sebelum papan diperbarui. Suara "pop" berbunyi saat kucing
+  berangkat, sedangkan sorakan tetap menunggu kucing terakhir mendarat.
+- Ketukan tambahan saat kucing masih bergerak diabaikan; **Ulangi** dan
+  **Menu** saat kucing terbang membatalkan gerakan sehingga langkah lama tidak
+  pernah diterapkan ke papan baru.
+- Animasi mengikuti `prefers-reduced-motion`: bila gerak dikurangi atau
+  browser tidak mendukung animasi, kucing langsung berpindah tanpa gerakan.
+
 ## [1.0.6] - 2026-12-13
 
 ### Ditambahkan
