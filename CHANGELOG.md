@@ -4,6 +4,24 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.9] - 2026-12-13
+
+### Ditambahkan
+
+- **Berhitung** sekarang sampai **10**. Ronde pertama tetap naik satu per
+  ronde (1→10), lalu jumlah benda diacak antara 2 dan 10. Lafalan baru
+  "enam" sampai "sepuluh" (`public/audio/angka/6.mp3`–`10.mp3`) dibuat dengan
+  suara yang sama seperti angka 1–5.
+- Kartu menu Berhitung berbunyi **Hitung 1 sampai 10**; deskripsi aplikasi
+  dan manifest PWA ikut menyebut berhitung 1–10.
+
+### Diubah
+
+- Ronde dengan 6–10 benda memakai tombol lebih kecil dan jarak lebih rapat,
+  serta papan yang bisa digulir dan mulai dari atas, supaya semua benda tetap
+  terlihat dan bisa disentuh di layar kecil seperti 320×568. Ronde 1–5 tidak
+  berubah.
+
 ## [1.0.8] - 2026-12-13
 
 ### Ditambahkan
