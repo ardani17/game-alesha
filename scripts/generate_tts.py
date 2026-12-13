@@ -1,7 +1,7 @@
 # Generate lafalan dengan voice neural Bahasa Indonesia GRATIS dari
 # Microsoft Edge (edge-tts): id-ID-GadisNeural.
 #
-# Prasyarat : python -m pip install edge-tts
+# Prasyarat : python -m pip install edge-tts==7.4.2
 # Jalankan  : python scripts/generate_tts.py
 # Hasil     (semuanya di-precache service worker -> tetap bunyi offline):
 #   public/audio/huruf/{A..Z}.mp3      -> "A. A untuk Apel." dst.

@@ -9,5 +9,9 @@ import { serwist } from "@serwist/next/config";
  */
 export default serwist({
   swSrc: "src/app/sw.ts",
-  swDest: "public/sw.js",
+  // Worker ditulis ke `out/` supaya selalu bagian dari ekspor statis yang
+  // sedang dibangun (bukan aset `public/` yang bisa tertinggal dari build lama).
+  swDest: "out/sw.js",
+  // Checkout lama masih punya worker di `public/`; jangan ikut di-precache.
+  globIgnores: ["public/sw.js", "public/sw.js.map"],
 });
