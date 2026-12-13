@@ -4,6 +4,20 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.10] - 2026-12-13
+
+### Diubah
+
+- Suara kucing di **Susun Kucing** kini rekaman kucing sungguhan
+  (`public/audio/kucing/meow-3.mp3`, CC0 dari OpenGameArt), bukan nada
+  sintetis. Rekaman dipotong, dibersihkan (highpass 120 Hz + denoise
+  ringan), dinormalisasi ke −18 LUFS, dan diberi variasi nada 0.94–1.06
+  supaya tidak terdengar berulang. Asal-usul dan lisensi dicatat di
+  `public/audio/kucing/CREDITS.md`.
+- Meow diunduh saat game dibuka agar ketukan pertama tidak menunggu. Bila
+  berkas gagal dimuat, aplikasi kembali ke meow sintetis, dan mematikan suara
+  tetap menghentikan meow yang sedang berbunyi.
+
 ## [1.0.9] - 2026-12-13
 
 ### Ditambahkan
