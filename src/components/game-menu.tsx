@@ -319,7 +319,7 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
               </p>
             </div>
             <p className="text-center text-xs font-semibold text-white/95">
-              Hitung 1 sampai 5
+              Hitung 1 sampai 10
             </p>
           </motion.button>
 

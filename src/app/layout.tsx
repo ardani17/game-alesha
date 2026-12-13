@@ -14,7 +14,7 @@ const fredoka = Fredoka({
 export const metadata: Metadata = {
   title: "Game Alesha — Bermain & Belajar untuk Balita",
   description:
-    "Kumpulan permainan balita: menggambar & mewarnai dengan gesekan jari, berhitung 1–5, dan belajar huruf A–Z bersama suara. Bisa diinstal dan jalan offline.",
+    "Kumpulan permainan balita: menggambar & mewarnai dengan gesekan jari, berhitung 1–10, dan belajar huruf A–Z bersama suara. Bisa diinstal dan jalan offline.",
   keywords: [
     "mewarnai",
     "menggambar",

@@ -5,7 +5,7 @@
 # Jalankan  : python scripts/generate_tts.py
 # Hasil     (semuanya di-precache service worker -> tetap bunyi offline):
 #   public/audio/huruf/{A..Z}.mp3      -> "A. A untuk Apel." dst.
-#   public/audio/angka/{1..5}.mp3      -> "satu" .. "lima"
+#   public/audio/angka/{1..10}.mp3     -> "satu" .. "sepuluh"
 #   public/audio/berhitung/*.mp3       -> "Ada berapa", "Hebat!", nama benda
 import asyncio
 import json
@@ -24,7 +24,18 @@ AUDIO_DIR = ROOT / "public" / "audio"
 #   id-ID-GadisNeural (perempuan, ramah) / id-ID-ArdiNeural (laki-laki)
 VOICE = "id-ID-GadisNeural"
 
-NUMBER_WORDS = ["satu", "dua", "tiga", "empat", "lima"]
+NUMBER_WORDS = [
+    "satu",
+    "dua",
+    "tiga",
+    "empat",
+    "lima",
+    "enam",
+    "tujuh",
+    "delapan",
+    "sembilan",
+    "sepuluh",
+]
 
 
 async def make(text: str, out: Path) -> None:
@@ -49,7 +60,7 @@ async def main() -> None:
         text = f"{item['ch']}. {item['ch']} untuk {item['word']}."
         await make(text, AUDIO_DIR / "huruf" / f"{item['ch']}.mp3")
 
-    # Berhitung: angka 1-5 + frasa + nama benda
+    # Berhitung: angka 1-10 + frasa + nama benda
     for n, word in enumerate(NUMBER_WORDS, start=1):
         await make(word, AUDIO_DIR / "angka" / f"{n}.mp3")
     await make("Ada berapa", AUDIO_DIR / "berhitung" / "ada-berapa.mp3")

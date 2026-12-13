@@ -27,7 +27,18 @@ const LETTER_COLORS = [
   "#EC4899",
 ];
 
-const NUMBER_WORDS = ["satu", "dua", "tiga", "empat", "lima"];
+const NUMBER_WORDS = [
+  "satu",
+  "dua",
+  "tiga",
+  "empat",
+  "lima",
+  "enam",
+  "tujuh",
+  "delapan",
+  "sembilan",
+  "sepuluh",
+];
 
 /** friendly things to count (sumber: src/data/counting.json) */
 
@@ -44,9 +55,10 @@ interface Round {
   items: CountItem[];
 }
 
-/** first rounds gently climb 1→5, afterwards random 2–5 */
+/** first rounds gently climb 1→10, afterwards random 2–10 */
 function makeRound(roundNo: number): Round {
-  const n = roundNo < 5 ? roundNo + 1 : 2 + Math.floor(Math.random() * 4);
+  const max = NUMBER_WORDS.length;
+  const n = roundNo < max ? roundNo + 1 : 2 + Math.floor(Math.random() * (max - 1));
   const set = COUNT_SETS[Math.floor(Math.random() * COUNT_SETS.length)];
   const items: CountItem[] = Array.from({ length: n }, (_, i) => ({
     key: `${roundNo}-${i}`,
@@ -81,6 +93,8 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
 
   const count = tapped.length;
   const complete = count === round.n;
+  /** 6–10 benda butuh tombol lebih mungil agar muat di layar kecil */
+  const dense = round.n > 5;
 
   // never leave a pending auto-advance behind
   useEffect(
@@ -250,7 +264,9 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
 
       <main
         ref={itemsRef}
-        className="relative mx-auto flex w-full max-w-3xl flex-1 flex-wrap content-center items-center justify-center gap-4 px-4 pb-8 sm:gap-6"
+        className={`relative mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-wrap content-center-safe items-center justify-center overflow-y-auto px-4 py-4 ${
+          dense ? "gap-3" : "gap-4 sm:gap-6"
+        }`}
       >
         <SparkleLayer bursts={bursts} />
 
@@ -277,7 +293,11 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
               }
               onPointerDown={(e) => tapItem(i, e)}
               aria-label={`Hitung ${round.name} nomor ${tapped.length + (isTapped ? 0 : 1)}`}
-              className="relative grid h-24 w-24 touch-manipulation place-items-center rounded-3xl bg-white text-6xl shadow-[0_6px_0_rgba(180,120,0,0.15)] ring-2 ring-amber-100 transition-shadow hover:ring-amber-200 sm:h-28 sm:w-28 sm:text-7xl"
+              className={`relative grid touch-manipulation place-items-center rounded-3xl bg-white shadow-[0_6px_0_rgba(180,120,0,0.15)] ring-2 ring-amber-100 transition-shadow hover:ring-amber-200 ${
+                dense
+                  ? "h-16 w-16 text-4xl sm:h-20 sm:w-20 sm:text-5xl"
+                  : "h-24 w-24 text-6xl sm:h-28 sm:w-28 sm:text-7xl"
+              }`}
             >
               <span className={isTapped ? "opacity-95" : undefined}>{item.emoji}</span>
 
