@@ -1,0 +1,2 @@
+# Skrip Gradle harus tetap LF agar bisa dieksekusi shell di checkout Windows.
+android/gradlew text eol=lf

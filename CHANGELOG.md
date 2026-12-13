@@ -1,0 +1,89 @@
+# Changelog
+
+Semua perubahan penting pada Game Alesha. Format mengikuti
+[Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
+[Semantic Versioning](https://semver.org/lang/id/).
+
+## [1.0.5] - 2026-12-13
+
+### Diperbarui
+
+- Next.js 16.5.1, React/React DOM 19.3.1, framer-motion 15, recharts 3,
+  react-resizable-panels 4, react-day-picker 10, lucide-react 1.91.
+- Serwist 9.6.0, Capacitor 9.2.0 (core/android/cli/browser/filesystem), serta
+  seluruh paket Radix UI ke rilis stabil terbaru.
+- Android: compileSdk/targetSdk 37, AGP 9.5.3, Gradle 9.9.4, google-services
+  4.6.0, AndroidX/Activity/Fragment/WebKit/SplashScreen ke versi stabil
+  terbaru, referensi modul Cordova dihapus (runtime Cordova kini opsional).
+- Alur rilis: Node.js 26.15.0, `actions/checkout` v7.0.1,
+  `actions/setup-node` v7.2.0, `actions/setup-java` v6.3.0 dan
+  `softprops/action-gh-release` v3.0.6 dipin ke SHA commit tag stabil.
+- `scripts/generate_tts.py` memakai `edge-tts==7.4.2`.
+
+### Diperbaiki
+
+- 22 alert Dependabot (semuanya dependensi pengembangan): `glob` 14.0.9,
+  `minimatch` 11.0.13, `cross-spawn` 7.1.2, `tar` 8.1.8 —
+  `npm audit --include=dev` bersih.
+- Service worker ditulis ke `out/sw.js` dan worker lama di `public/`
+  dikecualikan dari precache, sehingga setiap build memakai worker untuk aset
+  build itu sendiri.
+- Wrapper UI disesuaikan dengan API baru: recharts 3
+  (`TooltipContentProps`), react-resizable-panels 4
+  (`Group`/`Panel`/`Separator`), react-day-picker 10 (`month_grid`).
+
+### Berubah
+
+- **minSdk 24 → 26**: Android 7.0/7.1 tidak lagi didukung; aplikasi berjalan
+  pada Android 8.0 ke atas.
+- `MainActivity` mengaktifkan edge-to-edge sesuai template Capacitor 9;
+  plugin lokal `InstallApkPlugin` tetap terdaftar.
+
+### Diketahui
+
+- TypeScript tetap 5.9.3 dan ESLint tetap 9.39.5: `eslint-config-next` masih
+  mensyaratkan TypeScript `<6.1.0`, dan plugin ESLint bawaan preset Next belum
+  mendukung ESLint 10.
+
+## [1.0.4] - 2026-11-07
+
+### Ditambahkan
+
+- Game **Yuk Menyamakan!** — 4–5 pasangan gambar per ronde; pasangan benar
+  berbunyi ceria dan menyebut nama benda, pasangan salah hanya bergoyang lembut.
+
+### Diperbaiki
+
+- Menu bisa digulir sehingga kartu teratas tidak terpotong di layar kecil.
+- Ubin APEL di kartu Membaca tidak lagi meluap keluar kartu.
+- Pembaruan aplikasi: tombol `Perbarui sekarang` membuka tautan APK langsung di
+  browser karena GitHub membatasi CORS untuk unduhan otomatis.
+
+### Diubah
+
+- Menggambar memakai mode krayon: warna dilukis di kanvas, garis tepi gambar
+  tetap tajam di atasnya.
+
+## [1.0.2] - 2026-11-07
+
+### Ditambahkan
+
+- Game **Yuk Menyamakan!** dengan progress titik warna-warni dan confetti saat
+  semua pasangan ketemu.
+
+### Diubah
+
+- Mode mewarnai krayon pada layar Menggambar.
+
+## [1.0.1] - 2026-11-07
+
+### Diperbaiki
+
+- Rilis perbaikan setelah versi awal.
+
+## [1.0.0] - 2026-11-07
+
+### Ditambahkan
+
+- Rilis awal: Menggambar, Berhitung, Belajar Huruf, Membaca, dan Menyamakan,
+  lengkap dengan audio offline, manifest PWA, serta APK Android.
