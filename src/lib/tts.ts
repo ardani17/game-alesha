@@ -2,6 +2,8 @@
 // `python scripts/generate_tts.py` via edge-tts) dengan fallback ke
 // Web Speech API bila file belum tersedia.
 
+import { isMuted } from "@/lib/sounds";
+
 /* ------------- voice Bahasa Indonesia (fallback Web Speech) ------------- */
 
 let idVoice: SpeechSynthesisVoice | null = null;
@@ -43,6 +45,7 @@ function resolveIndonesianVoice(): SpeechSynthesisVoice | null {
 
 /** Fallback terakhir: Web Speech API dengan voice Indonesia bila tersedia. */
 export function speakFallback(text: string) {
+  if (isMuted()) return;
   try {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
@@ -70,6 +73,8 @@ export function speakFallback(text: string) {
 
 const cache = new Map<string, HTMLAudioElement>();
 let current: HTMLAudioElement | null = null;
+/** resolve milik klip yang sedang diputar; dipanggil saat klip diganti */
+let activeFinish: ((ok: boolean) => void) | null = null;
 /** naik setiap kali suara baru diputar/mengganti — membatalkan antrean lama */
 let token = 0;
 
@@ -82,6 +87,11 @@ export function stopVoice() {
     /* ignore */
   }
   current = null;
+  // lepaskan promise klip lama secara sinkron: pause() tidak selalu
+  // memicu event, dan event pause yang tertunda bisa mengenai klip baru
+  const finish = activeFinish;
+  activeFinish = null;
+  finish?.(false);
   try {
     window.speechSynthesis?.cancel();
   } catch {
@@ -114,9 +124,11 @@ function playClipAndWait(url: string): Promise<boolean> {
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
+      if (activeFinish === finish) activeFinish = null;
       a.onended = a.onerror = null;
       resolve(ok);
     };
+    activeFinish = finish;
     a.onended = () => finish(true);
     a.onerror = () => finish(false);
     try {
@@ -136,6 +148,7 @@ export async function playVoice(
   clips: string | string[],
   fallbackText?: string
 ) {
+  if (isMuted()) return;
   const list = Array.isArray(clips) ? clips : [clips];
   stopVoice();
   const my = token;

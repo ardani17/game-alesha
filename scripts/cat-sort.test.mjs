@@ -24,6 +24,19 @@ function play(board, steps) {
   return current;
 }
 
+/** Jalankan seluruh solusi; pastikan tidak menang terlalu awal dan hasilnya benar. */
+function assertSolves(level, steps, expected) {
+  let board = startLevel(level);
+  for (const [from, to] of steps.slice(0, -1)) {
+    board = play(board, [[from, to]]);
+    assert.equal(isWon(board), false, `menang terlalu awal setelah ${from}→${to}`);
+  }
+  const [from, to] = steps[steps.length - 1];
+  board = play(board, [[from, to]]);
+  assert.deepEqual(colors(board), expected);
+  assert.equal(isWon(board), true);
+}
+
 test("papan awal 1–3: hanya kucing teratas yang tersingkap", () => {
   for (const level of [1, 2, 3]) {
     const board = startLevel(level);
@@ -91,72 +104,60 @@ test("kucing yang sudah terlihat tetap terlihat walau tertimbun lalu tersingkap 
 });
 
 test("level 1 selesai: 1→3, 2→4, 1→4, 2→3", () => {
-  const steps = [
-    [1, 3],
-    [2, 4],
-    [1, 4],
-    [2, 3],
-  ];
-  let board = startLevel(1);
-  steps.slice(0, -1).forEach(([from, to]) => {
-    board = play(board, [[from, to]]);
-    assert.equal(isWon(board), false, `menang terlalu awal setelah ${from}→${to}`);
-  });
-  board = play(board, [steps[steps.length - 1]]);
-  assert.deepEqual(colors(board), [[], [], ["biru", "biru", "biru"], ["merah", "merah", "merah"]]);
-  assert.equal(isWon(board), true);
+  assertSolves(
+    1,
+    [
+      [1, 3],
+      [2, 4],
+      [1, 4],
+      [2, 3],
+    ],
+    [[], [], ["biru", "biru", "biru"], ["merah", "merah", "merah"]]
+  );
 });
 
 test("level 2 selesai: 1→5, 3→1, 4→1, 2→3, 5→2 ×2", () => {
-  const steps = [
-    [1, 5],
-    [3, 1],
-    [4, 1],
-    [2, 3],
-    [5, 2],
-    [5, 2],
-  ];
-  let board = startLevel(2);
-  for (const step of steps.slice(0, -1)) {
-    board = play(board, [step]);
-    assert.equal(isWon(board), false, `menang terlalu awal setelah ${step[0]}→${step[1]}`);
-  }
-  board = play(board, [steps[steps.length - 1]]);
-  assert.deepEqual(colors(board), [
-    ["merah", "merah", "merah"],
-    ["biru", "biru", "biru"],
-    ["hijau", "hijau", "hijau"],
-    [],
-    [],
-  ]);
-  assert.equal(isWon(board), true);
+  assertSolves(
+    2,
+    [
+      [1, 5],
+      [3, 1],
+      [4, 1],
+      [2, 3],
+      [5, 2],
+      [5, 2],
+    ],
+    [
+      ["merah", "merah", "merah"],
+      ["biru", "biru", "biru"],
+      ["hijau", "hijau", "hijau"],
+      [],
+      [],
+    ]
+  );
 });
 
 test("level 3 selesai: 1→5, 4→1 ×2, 3→4 ×2, 2→3, 6→3, 5→2 ×2", () => {
-  const steps = [
-    [1, 5],
-    [4, 1],
-    [4, 1],
-    [3, 4],
-    [3, 4],
-    [2, 3],
-    [6, 3],
-    [5, 2],
-    [5, 2],
-  ];
-  let board = startLevel(3);
-  for (const step of steps.slice(0, -1)) {
-    board = play(board, [step]);
-    assert.equal(isWon(board), false, `menang terlalu awal setelah ${step[0]}→${step[1]}`);
-  }
-  board = play(board, [steps[steps.length - 1]]);
-  assert.deepEqual(colors(board), [
-    ["merah", "merah", "merah"],
-    ["biru", "biru", "biru"],
-    ["hijau", "hijau", "hijau"],
-    ["kuning", "kuning", "kuning"],
-    [],
-    [],
-  ]);
-  assert.equal(isWon(board), true);
+  assertSolves(
+    3,
+    [
+      [1, 5],
+      [4, 1],
+      [4, 1],
+      [3, 4],
+      [3, 4],
+      [2, 3],
+      [6, 3],
+      [5, 2],
+      [5, 2],
+    ],
+    [
+      ["merah", "merah", "merah"],
+      ["biru", "biru", "biru"],
+      ["hijau", "hijau", "hijau"],
+      ["kuning", "kuning", "kuning"],
+      [],
+      [],
+    ]
+  );
 });

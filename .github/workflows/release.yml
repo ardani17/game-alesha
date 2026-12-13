@@ -2,33 +2,51 @@
 #
 # Cara pakai:
 #   git tag v1.0.0 && git push origin v1.0.0
-# -> build APK, lalu terunggah ke GitHub Releases (draft).
+# -> build APK, tanda tangani, verifikasi, lalu unggah ke GitHub Releases (draft).
 #
-# Signing (disarankan agar update menimpa instalasi lama tanpa uninstall):
+# Signing WAJIB (tidak ada fallback APK debug): rilis tanpa keystore akan gagal.
 #   1. Buat keystore sekali:
 #      keytool -genkey -v -keystore gamealesha.keystore -alias gamealesha \
 #        -keyalg RSA -keysize 2048 -validity 10000
 #   2. Base64:  base64 -w0 gamealesha.keystore   (Windows Git Bash)
-#   3. Tambahkan Secrets di GitHub (Settings > Secrets and variables > Actions):
+#   3. Buat Environment GitHub bernama "release" dengan Required reviewers,
+#      lalu simpan 4 secret di environment tersebut (bukan repository-level):
 #      ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 #      ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-# Tanpa secrets, workflow membuat APK debug (bisa diinstall, tapi tiap rilis
-# beda tanda tangan -> update perlu uninstall dulu).
+#   4. Lindungi tag "v*" agar hanya maintainer yang bisa membuat/memindahkannya.
+#
+# Kode dependensi hanya berjalan di job "build" (token read-only, tanpa
+# keystore). Keystore hanya dipakai job "sign" yang menjalankan apksigner pada
+# artifact, dan token write hanya ada di job "publish".
 name: Rilis APK
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch: {}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # jangan simpan GITHUB_TOKEN di .git/config untuk script dependensi
+          persist-credentials: false
+
+      - name: Pastikan tag berasal dari riwayat main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${GITHUB_SHA}" --jq .status)
+          case "$status" in
+            behind|identical) ;;
+            *) echo "::error::Tag ${GITHUB_REF_NAME} tidak berada di riwayat main"; exit 1 ;;
+          esac
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -43,6 +61,12 @@ jobs:
       - name: Install dependensi
         run: npm ci
 
+      - name: Lint, typecheck, dan test
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+
       - name: Build web (static export) + service worker
         run: npm run build
 
@@ -54,56 +78,85 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
 
-      - name: Siapkan signing (bila secrets tersedia)
-        id: signing
-        env:
-          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        if: ${{ env.KS != '' }}
-        run: |
-          echo "$KS" | base64 -d > android/app/release.keystore
-          cat > android/app/release-signing.gradle <<'EOF'
-          android {
-            signingConfigs {
-              release {
-                storeFile file("release.keystore")
-                storePassword System.getenv("STORE_PASS")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASS")
-              }
-            }
-            buildTypes {
-              release {
-                signingConfig signingConfigs.release
-              }
-            }
-          }
-          EOF
-          echo "apply from: 'release-signing.gradle'" >> android/app/build.gradle
-          echo "ok=true" >> "$GITHUB_OUTPUT"
-
-      - name: Build APK release (signed)
-        if: steps.signing.outputs.ok == 'true'
-        env:
-          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Build APK release (belum ditandatangani)
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Build APK debug (fallback tanpa signing)
-        if: steps.signing.outputs.ok != 'true'
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          mkdir -p app/build/outputs/apk/release
-          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Unggah APK ke GitHub Releases
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    # Ganti dengan environment ber-Required reviewers. Keystore tidak pernah
+    # terlihat oleh job build yang menjalankan npm/gradle.
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apk-unsigned
+          path: unsigned
+
+      - name: Siapkan build-tools (apksigner)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+
+      - name: Tandatangani dan verifikasi APK
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KS" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 kosong — rilis harus bertanda tangan"
+            exit 1
+          fi
+          trap 'rm -f release.keystore' EXIT
+          echo "$KS" | base64 -d > release.keystore
+          mkdir -p signed
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass env:STORE_PASS \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASS \
+            --out signed/app-release.apk \
+            unsigned/app-release-unsigned.apk
+          "$BT/apksigner" verify --print-certs signed/app-release.apk
+          "$BT/aapt" dump badging signed/app-release.apk \
+            | grep -E "^package: name='com\.ardani\.gamealesha'" > /dev/null
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk-signed
+          path: signed/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apk-signed
+          path: signed
+
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           generate_release_notes: true
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: signed/app-release.apk

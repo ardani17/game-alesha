@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fredoka } from "next/font/google";
-import { SerwistProvider } from "@serwist/next/react";
-import { Capacitor } from "@capacitor/core";
 import "./globals.css";
+import { AppSerwist } from "@/components/app-serwist";
 import { Toaster } from "@/components/ui/toaster";
 
 const fredoka = Fredoka({
@@ -14,7 +13,7 @@ const fredoka = Fredoka({
 export const metadata: Metadata = {
   title: "Game Alesha — Bermain & Belajar untuk Balita",
   description:
-    "Kumpulan permainan balita: menggambar & mewarnai dengan gesekan jari, berhitung 1–10, dan belajar huruf A–Z bersama suara. Bisa diinstal dan jalan offline.",
+    "Kumpulan permainan balita: menggambar & mewarnai, berhitung 1–10, belajar huruf A–Z, membaca kata, menyamakan gambar, dan susun kucing — dengan suara Bahasa Indonesia. Bisa diinstal dan jalan offline.",
   keywords: [
     "mewarnai",
     "menggambar",
@@ -63,15 +62,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body
         className={`${fredoka.variable} antialiased bg-background text-foreground font-sans`}
       >
-        <SerwistProvider
-          swUrl="/sw.js"
-          disable={
-            process.env.NODE_ENV === "development" || Capacitor.isNativePlatform()
-          }
-        >
+        <AppSerwist>
           {children}
           <Toaster />
-        </SerwistProvider>
+        </AppSerwist>
       </body>
     </html>
   );

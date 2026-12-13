@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { Volume2, VolumeX } from "lucide-react";
 import { Confetti } from "@/components/confetti";
+import { useMuted } from "@/hooks/use-muted";
 import {
   clickSound,
   meowSound,
@@ -129,6 +131,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
   const [board, setBoard] = useState<Board>(() => startLevel(1));
   const [selected, setSelected] = useState<number | null>(null);
   const [message, setMessage] = useState("");
+  const { muted, toggle: toggleMute } = useMuted();
 
   /** Pembungkus grid rak: sumber dan tujuan diukur dari sini. */
   const gridRef = useRef<HTMLDivElement>(null);
@@ -150,8 +153,8 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
     shelf.style.zIndex = "";
   }, []);
 
-  /** Hentikan penerbangan tanpa menerapkan langkahnya. */
-  const abortFlight = useCallback(() => {
+  /** Bersihkan penerbangan yang berjalan (dipakai saat mendarat/abort). */
+  const endFlight = useCallback(() => {
     landRef.current = null;
     const animation = flightRef.current;
     flightRef.current = null;
@@ -163,7 +166,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
   }, [lowerShelf]);
 
   // Ulangi/Menu saat kucing terbang tidak boleh mendarat di papan baru.
-  useEffect(() => abortFlight, [abortFlight]);
+  useEffect(() => endFlight, [endFlight]);
 
   // Meow rekaman diunduh sekali di awal agar ketukan pertama langsung bunyi.
   useEffect(() => {
@@ -171,7 +174,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
   }, []);
 
   const reset = (nextLevel: number) => {
-    abortFlight();
+    endFlight();
     setLevel(nextLevel);
     setBoard(startLevel(nextLevel));
     setSelected(null);
@@ -216,14 +219,7 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
 
     const land = (): void => {
       if (landRef.current !== land) return;
-      landRef.current = null;
-      const animation = flightRef.current;
-      flightRef.current = null;
-      if (animation) {
-        animation.onfinish = null;
-        animation.cancel();
-      }
-      lowerShelf();
+      endFlight();
       setBoard(next);
       setSelected(null);
       setMessage("");
@@ -320,6 +316,17 @@ export function CatSortGame({ onExit }: { onExit: () => void }) {
           className="shrink-0 rounded-full bg-white/15 px-4 py-2 text-sm font-extrabold text-white ring-1 ring-white/30 transition-colors hover:bg-white/25"
         >
           Ulangi
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          onClick={toggleMute}
+          aria-label={muted ? "Nyalakan suara" : "Matikan suara"}
+          title={muted ? "Nyalakan suara" : "Matikan suara"}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition-colors hover:bg-white/25"
+        >
+          {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
         </motion.button>
       </header>
 

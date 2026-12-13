@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build && serwist build",
-    "start": "next start",
+    "start": "npx --yes serve@14 out",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --test scripts/cat-sort.test.mjs",
     "apk": "npm run build && npx cap sync android",
     "version": "node scripts/version.mjs"
   },

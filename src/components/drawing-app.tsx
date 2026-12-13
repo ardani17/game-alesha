@@ -18,16 +18,17 @@ import {
 } from "lucide-react";
 import { ColorPalette } from "@/components/color-palette";
 import { ColoringSvg } from "@/components/coloring-svg";
-import { Confetti, SparkleLayer, type SparkleBurst } from "@/components/confetti";
+import { Confetti, SparkleLayer } from "@/components/confetti";
 import { PencilLayer, type CursorHandle, type CursorKind } from "@/components/pencil-cursor";
 import { ToolButton } from "@/components/tool-button";
+import { useMuted } from "@/hooks/use-muted";
+import { useSparkleBursts } from "@/hooks/use-sparkle-bursts";
 import { COLORING_PAGES, suggestedFills } from "@/lib/coloring-pages";
-import type { ShapeDef } from "@/lib/coloring-pages";
+import type { ColoringPage, ShapeDef } from "@/lib/coloring-pages";
 import {
   clickSound,
   openSound,
   popSound,
-  setMuted,
   tadaSound,
   undoSound,
 } from "@/lib/sounds";
@@ -137,6 +138,39 @@ function strokeSeg(
   ctx.lineTo(to.x === from.x && to.y === from.y ? to.x + 0.01 : to.x, to.y);
   ctx.stroke();
   ctx.restore();
+}
+
+/** Muat snapshot PNG hanya bila masih menjadi permintaan restore terbaru. */
+function loadImageInto(
+  ctx: CanvasRenderingContext2D,
+  dataUrl: string,
+  width: number,
+  height: number,
+  generation: { current: number },
+  gen: number,
+  onSettled?: () => void
+) {
+  const img = new Image();
+  img.onload = () => {
+    if (gen !== generation.current) return;
+    ctx.drawImage(img, 0, 0, width, height);
+    onSettled?.();
+  };
+  img.onerror = () => {
+    if (gen === generation.current) onSettled?.();
+  };
+  img.src = dataUrl;
+}
+
+/** downscale any canvas to the PNG size kept for undo + localStorage */
+function canvasToDataUrl(source: HTMLCanvasElement): string | null {
+  const t = document.createElement("canvas");
+  t.width = STORE_SIZE;
+  t.height = STORE_SIZE;
+  const ctx = t.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, STORE_SIZE, STORE_SIZE);
+  return t.toDataURL("image/png");
 }
 
 type RoundRectPath = Path2D & {
@@ -363,36 +397,142 @@ type PaintStore = Record<string, PaintSave>;
 
 const STORE_KEY = "yuk-mewarnai-v2";
 const LEGACY_STORE_KEY = "yuk-mewarnai-v1";
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
-function loadStore(): { paints?: PaintStore; draw?: string | null } {
-  if (typeof window === "undefined") return {};
+/** one saved page, but only when the stored value has the expected shape */
+function readPaintSave(value: unknown): PaintSave | null {
+  if (!value || typeof value !== "object") return null;
+  const img = "img" in value ? value.img : undefined;
+  const done = "done" in value ? value.done : undefined;
+  return {
+    img: typeof img === "string" && PNG_DATA_URL.test(img) ? img : null,
+    done: Array.isArray(done)
+      ? done.filter((id): id is string => typeof id === "string")
+      : [],
+  };
+}
+
+function loadStore(): { paints: PaintStore; draw: string | null } {
+  if (typeof window === "undefined") return { paints: {}, draw: null };
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
-    if (raw) return JSON.parse(raw);
-    // migrate from the v1 instant-fill store: keep the free-draw picture,
-    // the old solid region fills are obsolete under the crayon engine
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      const storedPaints =
+        parsed && typeof parsed === "object" && "paints" in parsed
+          ? parsed.paints
+          : undefined;
+      const storedDraw =
+        parsed && typeof parsed === "object" && "draw" in parsed
+          ? parsed.draw
+          : undefined;
+      const paints: PaintStore = {};
+      if (storedPaints && typeof storedPaints === "object") {
+        for (const [id, save] of Object.entries(storedPaints)) {
+          const clean = readPaintSave(save);
+          if (clean) paints[id] = clean;
+        }
+      }
+      return {
+        paints,
+        draw:
+          typeof storedDraw === "string" && PNG_DATA_URL.test(storedDraw)
+            ? storedDraw
+            : null,
+      };
+    }
+    // the v1 store kept only the free-draw picture + solid region fills;
+    // the crayon engine migrates those fills when a page is first opened
     const legacy = window.localStorage.getItem(LEGACY_STORE_KEY);
-    if (legacy) return { draw: (JSON.parse(legacy)?.draw as string | null) ?? null };
-    return {};
+    if (legacy) {
+      const parsed: unknown = JSON.parse(legacy);
+      const draw =
+        parsed && typeof parsed === "object" && "draw" in parsed
+          ? parsed.draw
+          : undefined;
+      return {
+        paints: {},
+        draw: typeof draw === "string" && PNG_DATA_URL.test(draw) ? draw : null,
+      };
+    }
+    return { paints: {}, draw: null };
+  } catch {
+    return { paints: {}, draw: null };
+  }
+}
+
+/** v1 instant-fill data: pageId -> shapeId -> hex color */
+function loadLegacyFills(): Record<string, Record<string, string>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(LEGACY_STORE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    const storedFills =
+      parsed && typeof parsed === "object" && "fills" in parsed
+        ? parsed.fills
+        : undefined;
+    if (!storedFills || typeof storedFills !== "object") return {};
+    const out: Record<string, Record<string, string>> = {};
+    for (const [pageId, fills] of Object.entries(storedFills)) {
+      if (!fills || typeof fills !== "object") continue;
+      const clean: Record<string, string> = {};
+      for (const [id, color] of Object.entries(fills)) {
+        if (
+          typeof color === "string" &&
+          /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
+        ) {
+          clean[id] = color;
+        }
+      }
+      if (Object.keys(clean).length > 0) out[pageId] = clean;
+    }
+    return out;
   } catch {
     return {};
   }
 }
 
+/** rebuild a v1 solid-fill page as a crayon snapshot (keeps old artwork) */
+function migrateLegacyPage(
+  page: ColoringPage,
+  fills: Record<string, string>
+): PaintSave | null {
+  const kit = buildRegionKit(page);
+  const c = document.createElement("canvas");
+  c.width = PAINT_SIZE;
+  c.height = PAINT_SIZE;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const done: string[] = [];
+  // document order: later shapes sit on top, exactly like the v1 SVG.
+  // Unfilled shapes were white in v1, so keep them opaque over a colored sky.
+  for (const id of kit.ids) {
+    const path = kit.paths[id];
+    if (!path) continue;
+    ctx.fillStyle = fills[id] ?? "#FFFFFF";
+    ctx.fill(path);
+    if (fills[id]) done.push(id);
+  }
+  if (done.length === 0) return null;
+  const img = canvasToDataUrl(c);
+  return img ? { img, done } : null;
+}
+
 export function DrawingApp({ onExit }: { onExit?: () => void }) {
   const [view, setView] = useState<View>("gallery");
   const [pageIndex, setPageIndex] = useState(0);
-  const [paints, setPaints] = useState<PaintStore>(() => loadStore().paints ?? {});
+  const [initialStore] = useState(loadStore);
+  const [paints, setPaints] = useState<PaintStore>(initialStore.paints);
   const paintsRef = useRef(paints);
   const [undoStack, setUndoStack] = useState<PaintSave[]>([]);
-  const [muted, setMutedUi] = useState(false);
+  const { muted, toggle: toggleMute } = useMuted(() => popSound(1.1));
   /** pencil color picked from the palette box; null = magic rainbow mode */
   const [pickedColor, setPickedColor] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<{ on: boolean; msg: string }>({
     on: false,
     msg: "",
   });
-  const [bursts, setBursts] = useState<SparkleBurst[]>([]);
   const [hintRubDone, setHintRubDone] = useState(false);
   const [hintDrawDone, setHintDrawDone] = useState(false);
   const celebratedRef = useRef<string | null>(null);
@@ -400,10 +540,15 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
 
   // crayon painting state (multi-touch: one stroke per finger)
   const svgWrapRef = useRef<HTMLDivElement>(null);
+  const { bursts, addSparkle } = useSparkleBursts(svgWrapRef);
   const paintRef = useRef<HTMLCanvasElement>(null);
   const scratchRef = useRef<HTMLCanvasElement | null>(null);
   const kitRef = useRef<RegionKit | null>(null);
   const doneRef = useRef<Set<string>>(new Set());
+  /** invalidates in-flight async canvas restores (page switch / undo) */
+  const paintLoadGen = useRef(0);
+  /** true while a stored PNG is decoding; edits are ignored to avoid overpaint */
+  const paintLoading = useRef(false);
   const strokePointers = useRef<Map<number, StrokeState>>(new Map());
   const gestureSnapped = useRef(false);
   const lastBuzz = useRef(0);
@@ -420,7 +565,10 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   const drawPointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const hue = useRef(0);
   const snapshots = useRef<string[]>([]);
-  const savedDraw = useRef<string | null>(loadStore().draw ?? null);
+  const savedDraw = useRef<string | null>(initialStore.draw);
+  const drawLoadGen = useRef(0);
+  /** true while the saved free-draw PNG is decoding */
+  const drawLoading = useRef(false);
 
   /** persist crayon paintings + free-draw canvas so a reload never destroys the child's work */
   const persist = useCallback((drawData?: string | null) => {
@@ -440,6 +588,27 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
     persist();
   }, [paints, persist]);
 
+  // one-time migration of v1 solid fills so old coloring pages survive the
+  // switch to the crayon engine (no-op once a page has a v2 snapshot)
+  useEffect(() => {
+    const legacy = loadLegacyFills();
+    if (Object.keys(legacy).length === 0) return;
+    const next = { ...paintsRef.current };
+    let changed = false;
+    for (const target of COLORING_PAGES) {
+      const fills = legacy[target.id];
+      if (!fills || next[target.id]) continue;
+      const save = migrateLegacyPage(target, fills);
+      if (!save) continue;
+      next[target.id] = save;
+      changed = true;
+    }
+    if (changed) {
+      paintsRef.current = next;
+      setPaints(next);
+    }
+  }, []);
+
   const page = COLORING_PAGES[pageIndex];
 
   /** (re)initialize the crayon canvas when a coloring page is opened */
@@ -453,13 +622,17 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
       c.getContext("2d")?.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
     }
     kitRef.current = null; // rebuild paths for the new page lazily
+    const gen = ++paintLoadGen.current;
     const saved = paintsRef.current[page.id];
     doneRef.current = new Set(saved?.done ?? []);
-    if (saved?.img) {
-      const ctx = c.getContext("2d");
-      const img = new Image();
-      img.onload = () => ctx?.drawImage(img, 0, 0, PAINT_SIZE, PAINT_SIZE);
-      img.src = saved.img;
+    const ctx = c.getContext("2d");
+    if (ctx && saved?.img) {
+      paintLoading.current = true;
+      loadImageInto(ctx, saved.img, PAINT_SIZE, PAINT_SIZE, paintLoadGen, gen, () => {
+        paintLoading.current = false;
+      });
+    } else {
+      paintLoading.current = false;
     }
   }, [view, pageIndex, page.id]);
 
@@ -495,16 +668,12 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
 
   const goGallery = () => {
     strokePointers.current.clear();
+    drawPointers.current.clear();
+    rubCursorRef.current?.hideAll();
+    drawCursorRef.current?.hideAll();
     gestureSnapped.current = false;
     setView("gallery");
     clickSound();
-  };
-
-  const toggleMute = () => {
-    const m = !muted;
-    setMutedUi(m);
-    setMuted(m);
-    if (!m) popSound(1.1);
   };
 
   /** picking a color from the palette box */
@@ -514,24 +683,6 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
     if (tool === "eraser") setTool("brush");
     popSound(0.8 + Math.random() * 0.6);
   };
-
-  /* -------------------------------- sparkles -------------------------------- */
-
-  const addSparkle = useCallback(
-    (clientX: number, clientY: number, sparkColor: string) => {
-      const rect = svgWrapRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const id = Date.now() + Math.random();
-      setBursts((b) => [
-        ...b.slice(-8),
-        { id, x: clientX - rect.left, y: clientY - rect.top, color: sparkColor },
-      ]);
-      window.setTimeout(() => {
-        setBursts((b) => b.filter((s) => s.id !== id));
-      }, 620);
-    },
-    []
-  );
 
   /* ----------------------------- crayon engine ------------------------------- */
 
@@ -578,24 +729,22 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   /** downscaled PNG of the current paint canvas (undo + localStorage) */
   const snapshotPaint = (): string | null => {
     const c = paintRef.current;
-    if (!c) return null;
-    const t = document.createElement("canvas");
-    t.width = STORE_SIZE;
-    t.height = STORE_SIZE;
-    const tctx = t.getContext("2d");
-    if (!tctx) return null;
-    tctx.drawImage(c, 0, 0, STORE_SIZE, STORE_SIZE);
-    return t.toDataURL("image/png");
+    return c ? canvasToDataUrl(c) : null;
+  };
+
+  const pushPaintSnapshot = () => {
+    const before: PaintSave = {
+      img: snapshotPaint(),
+      done: [...doneRef.current],
+    };
+    setUndoStack((prev) => [...prev.slice(-(UNDO_LIMIT - 1)), before]);
   };
 
   /** remember the pre-gesture state once per gesture for undo */
   const ensureGestureSnapshot = () => {
     if (gestureSnapped.current) return;
     gestureSnapped.current = true;
-    setUndoStack((prev) => [
-      ...prev.slice(-(UNDO_LIMIT - 1)),
-      { img: snapshotPaint(), done: [...doneRef.current] },
-    ]);
+    pushPaintSnapshot();
   };
 
   /** one crayon segment, clipped inside its region (or masked for underlaps) */
@@ -676,7 +825,13 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
     const counts = new Array<number>(kit.ids.length).fill(0);
     for (let i = 0; i < kit.cellOwner.length; i++) {
       const o = kit.cellOwner[i];
-      if (o >= 0 && data[i * 4 + 3] > 48) counts[o]++;
+      if (o < 0) continue;
+      if (data[i * 4 + 3] <= 48) continue;
+      // putih adalah latar migrasi v1, bukan warna krayon
+      if (data[i * 4] > 245 && data[i * 4 + 1] > 245 && data[i * 4 + 2] > 245) {
+        continue;
+      }
+      counts[o]++;
     }
     let newlyDone = 0;
     kit.ids.forEach((id, i) => {
@@ -705,6 +860,10 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   }, [getKit, page.id, showCelebrate]);
 
   const onRubDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (paintLoading.current) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // keep receiving move/up even when the finger leaves the paper
+    e.currentTarget.setPointerCapture(e.pointerId);
     const stroke: StrokeState = {
       x: e.clientX,
       y: e.clientY,
@@ -792,9 +951,10 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   };
 
   const onRubUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    strokePointers.current.delete(e.pointerId);
+    // pointerdown yang diabaikan saat restore tidak boleh memicu simpan
+    const tracked = strokePointers.current.delete(e.pointerId);
     rubCursorRef.current?.hide(e.pointerId);
-    if (strokePointers.current.size === 0) finishGesture();
+    if (tracked && strokePointers.current.size === 0) finishGesture();
   };
 
   /* ------------------------------ coloring tools ---------------------------- */
@@ -803,36 +963,36 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   const restorePaint = (save: PaintSave) => {
     const ctx = paintRef.current?.getContext("2d");
     if (!ctx) return;
+    const gen = ++paintLoadGen.current;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
     doneRef.current = new Set(save.done);
     if (save.img) {
-      const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, PAINT_SIZE, PAINT_SIZE);
-      img.src = save.img;
+      paintLoading.current = true;
+      loadImageInto(ctx, save.img, PAINT_SIZE, PAINT_SIZE, paintLoadGen, gen, () => {
+        paintLoading.current = false;
+      });
+    } else {
+      paintLoading.current = false;
     }
     paintsRef.current = { ...paintsRef.current, [page.id]: save };
     setPaints(paintsRef.current);
   };
 
   const undoColoring = () => {
+    if (paintLoading.current || strokePointers.current.size > 0) return;
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
     celebratedRef.current = null; // allow the confetti party again
-    setUndoStack((prev) => {
-      const last = prev[prev.length - 1];
-      if (last) {
-        restorePaint(last);
-        undoSound();
-      }
-      return prev.slice(0, -1);
-    });
+    restorePaint(last);
+    setUndoStack((prev) => prev.slice(0, -1));
+    undoSound();
   };
 
   const resetColoring = () => {
+    if (paintLoading.current || strokePointers.current.size > 0) return;
     celebratedRef.current = null; // allow the confetti party again
-    setUndoStack((prev) => [
-      ...prev.slice(-(UNDO_LIMIT - 1)),
-      { img: snapshotPaint(), done: [...doneRef.current] },
-    ]);
+    pushPaintSnapshot();
     restorePaint({ img: null, done: [] });
     undoSound();
   };
@@ -849,6 +1009,7 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   };
 
   const saveColoring = () => {
+    if (paintLoading.current) return;
     const svg = svgWrapRef.current?.querySelector("svg");
     const paint = paintRef.current;
     if (!svg || !paint) return;
@@ -897,13 +1058,17 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
     }
     const ctx = ctx2d();
     if (!ctx) return;
+    const gen = ++drawLoadGen.current;
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, 1000, 750);
     setCanUndoDraw(snapshots.current.length > 0);
     if (savedDraw.current) {
-      const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, 1000, 750);
-      img.src = savedDraw.current;
+      drawLoading.current = true;
+      loadImageInto(ctx, savedDraw.current, 1000, 750, drawLoadGen, gen, () => {
+        drawLoading.current = false;
+      });
+    } else {
+      drawLoading.current = false;
     }
   }, [view]);
 
@@ -968,6 +1133,10 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   const drawCursorKind = (): CursorKind => (tool === "eraser" ? "eraser" : "pencil");
 
   const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (drawLoading.current) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // a pending undo restore must not paint over the new stroke
+    drawLoadGen.current++;
     if (drawPointers.current.size === 0) snapshot(); // one snapshot per stroke
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = getPos(e);
@@ -1014,26 +1183,29 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   };
 
   const onCanvasUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    drawPointers.current.delete(e.pointerId);
+    const tracked = drawPointers.current.delete(e.pointerId);
     drawCursorRef.current?.hide(e.pointerId);
+    if (!tracked) return;
     savedDraw.current = canvasRef.current?.toDataURL("image/png") ?? null;
     persist(savedDraw.current);
   };
 
   const undoDraw = () => {
+    if (drawLoading.current || drawPointers.current.size > 0) return;
     const last = snapshots.current.pop();
     const ctx = ctx2d();
     if (!ctx || !canvasRef.current) return;
+    const gen = ++drawLoadGen.current;
     if (!last) {
+      drawLoading.current = false;
       clearCanvasWhite();
       setCanUndoDraw(false);
     } else {
       savedDraw.current = last;
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, 1000, 750);
-      };
-      img.src = last;
+      drawLoading.current = true;
+      loadImageInto(ctx, last, 1000, 750, drawLoadGen, gen, () => {
+        drawLoading.current = false;
+      });
       setCanUndoDraw(snapshots.current.length > 0);
     }
     persist(last ?? null);
@@ -1041,6 +1213,9 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   };
 
   const clearDraw = () => {
+    if (drawLoading.current || drawPointers.current.size > 0) return;
+    drawLoadGen.current++;
+    drawLoading.current = false;
     snapshot();
     clearCanvasWhite();
     savedDraw.current = null;
@@ -1049,6 +1224,7 @@ export function DrawingApp({ onExit }: { onExit?: () => void }) {
   };
 
   const saveDraw = () => {
+    if (drawLoading.current) return;
     const data = canvasRef.current?.toDataURL("image/png");
     if (data) celebrateDownload(data, "gambar-bebas.png");
   };

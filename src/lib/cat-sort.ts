@@ -13,31 +13,25 @@ export interface Cat {
 export type Board = Cat[][];
 
 export const SHELF_CAPACITY = 3;
-export const LEVEL_COUNT = 3;
 
 /**
- * Isi rak dari bawah ke atas: M=merah, B=biru, H=hijau, K=kuning.
- * Setiap rak sudah berisi kucing saat level dimulai; tidak ada rak kosong awal.
+ * Isi rak dari bawah ke atas. Setiap rak sudah berisi kucing saat level
+ * dimulai; tidak ada rak kosong awal.
  */
-const LEVEL_SHELVES: readonly (readonly string[])[] = [
-  ["MB", "BM", "B", "M"],
-  ["MB", "BH", "HHM", "M", "B"],
-  ["MB", "BH", "HKK", "KMM", "B", "H"],
+const LEVEL_SHELVES: readonly (readonly (readonly CatColor[])[])[] = [
+  [["merah", "biru"], ["biru", "merah"], ["biru"], ["merah"]],
+  [["merah", "biru"], ["biru", "hijau"], ["hijau", "hijau", "merah"], ["merah"], ["biru"]],
+  [["merah", "biru"], ["biru", "hijau"], ["hijau", "kuning", "kuning"], ["kuning", "merah", "merah"], ["biru"], ["hijau"]],
 ];
 
-const COLOR_BY_LETTER: Record<string, CatColor> = {
-  M: "merah",
-  B: "biru",
-  H: "hijau",
-  K: "kuning",
-};
+export const LEVEL_COUNT = LEVEL_SHELVES.length;
 
 /** Papan awal level 1–3: semua rak terisi, hanya kucing teratas tiap rak yang tersingkap. */
 export function startLevel(level: number): Board {
-  return LEVEL_SHELVES[level - 1].map((seed) =>
-    [...seed].map((letter, i) => ({
-      color: COLOR_BY_LETTER[letter],
-      revealed: i === seed.length - 1,
+  return LEVEL_SHELVES[level - 1].map((colors) =>
+    colors.map((color, i) => ({
+      color,
+      revealed: i === colors.length - 1,
     }))
   );
 }

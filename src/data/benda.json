@@ -1,0 +1,12 @@
+[
+  { "name": "apel", "emojis": ["🍎", "🍏"], "audio": "/audio/berhitung/apel.mp3" },
+  { "name": "bintang", "emojis": ["⭐", "🌟"], "audio": "/audio/berhitung/bintang.mp3" },
+  { "name": "bebek", "emojis": ["🦆", "🐤"], "audio": "/audio/berhitung/bebek.mp3" },
+  { "name": "balon", "emojis": ["🎈", "🎀"], "audio": "/audio/berhitung/balon.mp3" },
+  { "name": "ikan", "emojis": ["🐟", "🐠"], "audio": "/audio/berhitung/ikan.mp3" },
+  { "name": "bunga", "emojis": ["🌸", "🌻"], "audio": "/audio/berhitung/bunga.mp3" },
+  { "name": "mobil", "emojis": ["🚗", "🚙"], "audio": "/audio/berhitung/mobil.mp3" },
+  { "name": "beruang", "emojis": ["🐻", "🐼"], "audio": "/audio/berhitung/beruang.mp3" },
+  { "name": "pisang", "emojis": ["🍌"], "audio": "/audio/berhitung/pisang.mp3" },
+  { "name": "kue", "emojis": ["🧁", "🍰"], "audio": "/audio/berhitung/kue.mp3" }
+]

@@ -1,10 +1,28 @@
 // Fun sound effects for toddlers using Web Audio API (no audio files needed).
 let ctx: AudioContext | null = null;
 let muted = false;
+/** osilator nada yang sedang/akan berbunyi (dihentikan saat mute) */
+const activeTones = new Set<OscillatorNode>();
 
 export function setMuted(m: boolean) {
+  if (muted === m) return;
   muted = m;
-  if (m) stopMeows();
+  if (m) {
+    stopMeows();
+    stopSynthMeows();
+    stopTones();
+  }
+}
+
+function stopTones() {
+  for (const osc of activeTones) {
+    try {
+      osc.stop();
+    } catch {
+      /* already stopped */
+    }
+  }
+  activeTones.clear();
 }
 
 export function isMuted() {
@@ -21,7 +39,7 @@ function ac(): AudioContext | null {
           .webkitAudioContext;
       ctx = new AC();
     }
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx.state === "suspended" && !muted) void ctx.resume();
     return ctx;
   } catch {
     return null;
@@ -58,6 +76,8 @@ function tone({
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   osc.connect(g);
   g.connect(a.destination);
+  activeTones.add(osc);
+  osc.onended = () => activeTones.delete(osc);
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -157,12 +177,12 @@ function meowGraph(a: AudioContext, dest: AudioNode, t0: number) {
   out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   out.connect(dest);
 
-  src.start(t0);
-  lfo.start(t0);
-  noise.start(t0);
-  src.stop(t0 + dur + 0.05);
-  lfo.stop(t0 + dur + 0.05);
-  noise.stop(t0 + dur + 0.05);
+  for (const node of [src, lfo, noise]) {
+    meowSources.add(node);
+    node.onended = () => meowSources.delete(node);
+    node.start(t0);
+    node.stop(t0 + dur + 0.05);
+  }
 }
 
 /* ------------------------------ suara kucing ------------------------------ */
@@ -174,6 +194,8 @@ function meowGraph(a: AudioContext, dest: AudioNode, t0: number) {
  */
 const MEOW_CLIP = "/audio/kucing/meow-3.mp3";
 let meowClip: HTMLAudioElement | null = null;
+/** sumber meow sintetis yang sedang berbunyi (dihentikan saat mute) */
+const meowSources = new Set<AudioScheduledSourceNode>();
 
 function getMeow(): HTMLAudioElement {
   if (!meowClip) {
@@ -200,6 +222,17 @@ function stopMeows() {
   } catch {
     /* ignore */
   }
+}
+
+function stopSynthMeows() {
+  for (const node of meowSources) {
+    try {
+      node.stop();
+    } catch {
+      /* already stopped */
+    }
+  }
+  meowSources.clear();
 }
 
 /** Meow pendek saat kucing dipilih: rekaman asli dengan variasi nada kecil. */

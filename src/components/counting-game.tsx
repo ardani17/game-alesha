@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
-import { Confetti, SparkleLayer, type SparkleBurst } from "@/components/confetti";
+import { Confetti, SparkleLayer } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
+import { useMuted } from "@/hooks/use-muted";
+import { useSparkleBursts } from "@/hooks/use-sparkle-bursts";
 import {
   clickSound,
   openSound,
   popSound,
-  setMuted,
   tadaSound,
 } from "@/lib/sounds";
 import { playVoice, stopVoice } from "@/lib/tts";
-import COUNT_SETS from "@/data/counting.json";
+import ANGKA from "@/data/angka.json";
+import BENDA from "@/data/benda.json";
 
 /* ---------------------------------- data ---------------------------------- */
 
@@ -27,20 +29,7 @@ const LETTER_COLORS = [
   "#EC4899",
 ];
 
-const NUMBER_WORDS = [
-  "satu",
-  "dua",
-  "tiga",
-  "empat",
-  "lima",
-  "enam",
-  "tujuh",
-  "delapan",
-  "sembilan",
-  "sepuluh",
-];
-
-/** friendly things to count (sumber: src/data/counting.json) */
+/** friendly things to count (sumber: src/data/benda.json) */
 
 interface CountItem {
   key: string;
@@ -52,25 +41,25 @@ interface CountItem {
 interface Round {
   n: number;
   name: string;
+  audio: string;
   items: CountItem[];
 }
 
 /** first rounds gently climb 1→10, afterwards random 2–10 */
 function makeRound(roundNo: number): Round {
-  const max = NUMBER_WORDS.length;
+  const max = ANGKA.length;
   const n = roundNo < max ? roundNo + 1 : 2 + Math.floor(Math.random() * (max - 1));
-  const set = COUNT_SETS[Math.floor(Math.random() * COUNT_SETS.length)];
+  const set = BENDA[Math.floor(Math.random() * BENDA.length)];
   const items: CountItem[] = Array.from({ length: n }, (_, i) => ({
     key: `${roundNo}-${i}`,
     emoji: set.emojis[i % set.emojis.length],
     seed: Math.random() * Math.PI * 2,
     dur: 1.6 + Math.random() * 1.2,
   }));
-  return { n, name: set.name, items };
+  return { n, name: set.name, audio: set.audio, items };
 }
 
 /** helper impure di scope modul — hanya dipanggil dari event handler */
-const sparkleId = () => Date.now() + Math.random();
 const pitchJitter = () => Math.random() * 0.05;
 
 /* ---------------------------------- game ---------------------------------- */
@@ -84,12 +73,12 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
   const round = useMemo(() => makeRound(roundNo), [roundNo]);
   /** indices of the items already counted, in tap order */
   const [tapped, setTapped] = useState<number[]>([]);
-  const [muted, setMutedUi] = useState(false);
-  const mutedRef = useRef(false);
-  const [bursts, setBursts] = useState<SparkleBurst[]>([]);
+  const { muted, toggle: toggleMute } = useMuted();
   const [done, setDone] = useState(false);
   const itemsRef = useRef<HTMLDivElement>(null);
+  const { bursts, addSparkle } = useSparkleBursts(itemsRef);
   const advanceTimer = useRef<number | null>(null);
+  const speechTimer = useRef<number | null>(null);
 
   const count = tapped.length;
   const complete = count === round.n;
@@ -100,6 +89,7 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
   useEffect(
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+      if (speechTimer.current) window.clearTimeout(speechTimer.current);
       stopVoice();
     },
     []
@@ -108,34 +98,20 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
   // tanyakan "Ada berapa …?" setiap ronde baru dengan suara Indonesia
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (mutedRef.current) return;
       playVoice(
-        [
-          "/audio/berhitung/ada-berapa.mp3",
-          `/audio/berhitung/${encodeURIComponent(round.name)}.mp3`,
-        ],
+        ["/audio/berhitung/ada-berapa.mp3", round.audio],
         `Ada berapa ${round.name}?`
       );
     }, 450);
     return () => window.clearTimeout(t);
   }, [round]);
 
-  const addSparkle = (clientX: number, clientY: number, color: string) => {
-    const rect = itemsRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const id = sparkleId();
-    setBursts((b) => [
-      ...b.slice(-8),
-      { id, x: clientX - rect.left, y: clientY - rect.top, color },
-    ]);
-    window.setTimeout(() => {
-      setBursts((b) => b.filter((s) => s.id !== id));
-    }, 620);
-  };
-
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    if (speechTimer.current) window.clearTimeout(speechTimer.current);
     advanceTimer.current = null;
+    speechTimer.current = null;
+    stopVoice();
     setDone(false);
     setTapped([]);
     setRoundNo((r) => r + 1);
@@ -147,7 +123,7 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
     const nextCount = tapped.length + 1;
     setTapped([...tapped, i]);
     // rising "musical scale" exactly like the coloring pops
-    popSound(0.72 + ((nextCount - 1) % 9) * 0.11 + pitchJitter());
+    popSound(0.72 + ((nextCount - 1) % ANGKA.length) * 0.11 + pitchJitter());
     addSparkle(
       e.clientX,
       e.clientY,
@@ -159,41 +135,23 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
       /* vibration not supported */
     }
     // lafalkan angka yang baru dihitung ("satu", "dua", …)
-    if (!mutedRef.current) {
-      playVoice(
-        `/audio/angka/${nextCount}.mp3`,
-        NUMBER_WORDS[nextCount - 1]
-      );
-    }
+    playVoice(`/audio/angka/${nextCount}.mp3`, ANGKA[nextCount - 1]);
     if (nextCount === round.n) {
       setDone(true);
       tadaSound();
       // setelah fanfare: "Hebat! {n} {nama}" dengan suara Indonesia
-      window.setTimeout(() => {
-        if (mutedRef.current) return;
+      speechTimer.current = window.setTimeout(() => {
         playVoice(
           [
             "/audio/berhitung/hebat.mp3",
             `/audio/angka/${round.n}.mp3`,
-            `/audio/berhitung/${encodeURIComponent(round.name)}.mp3`,
+            round.audio,
           ],
-          `Hebat! ${NUMBER_WORDS[round.n - 1]} ${round.name}!`
+          `Hebat! ${ANGKA[round.n - 1]} ${round.name}!`
         );
       }, 1000);
       // beri waktu frasa selesai terdengar sebelum ronde berikutnya
       advanceTimer.current = window.setTimeout(nextRound, 5200);
-    }
-  };
-
-  const toggleMute = () => {
-    const next = !muted;
-    setMutedUi(next);
-    mutedRef.current = next;
-    setMuted(next);
-    if (next) {
-      stopVoice();
-    } else {
-      clickSound();
     }
   };
 
@@ -337,7 +295,7 @@ export function CountingGame({ onExit }: { onExit: () => void }) {
                 {round.n}
               </p>
               <p className="text-lg font-bold text-[#9a8757]">
-                {NUMBER_WORDS[round.n - 1]} {round.name}!
+                {ANGKA[round.n - 1]} {round.name}!
               </p>
               <motion.button
                 type="button"

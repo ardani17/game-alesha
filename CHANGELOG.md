@@ -4,6 +4,38 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [Unreleased]
+
+### Diperbaiki
+
+- Pembaruan di Android kembali mengunduh APK **di dalam aplikasi** lewat
+  Filesystem native (tidak terhalang CORS) dengan bilah progres; tautan
+  browser hanya menjadi cadangan. URL rilis dibatasi ke HTTPS di domain
+  GitHub.
+- Status mute kini konsisten antar game (dimulai dari status global), suara
+  lafal ikut berhenti saat mute/keluar, dan "Hebat!" tidak lagi berbunyi di
+  ronde berikutnya setelah menekan "Lagi".
+- Gestur mewarnai memakai pointer capture sehingga goresan tidak macet saat
+  jari keluar dari kertas; hasil undo tidak lagi tertimpa pemuatan gambar
+  yang terlambat, dan warna dari penyimpanan v1 dimigrasikan ke mesin krayon.
+- Menyamakan: pasangan salah kini hanya bergoyang lembut (bunyi undo pada
+  jawaban salah dihapus), sesuai janji "tanpa hukuman".
+- Berhitung dan Menyamakan memakai satu sumber data benda
+  (`src/data/benda.json`), menghapus duplikasi nama/emoji/audio.
+- Tanpa `ANDROID_KEYSTORE_BASE64`, rilis gagal alih-alih menerbitkan APK
+  debug bertanda tangan berbeda. Job build berjalan read-only, keystore
+  hanya dipakai job `sign`, dan APK diverifikasi dengan `apksigner` sebelum
+  dipublikasikan.
+
+### Diubah
+
+- Workflow rilis hanya berjalan dari tag `v*` (tanpa dispatch ref bebas),
+  memeriksa tag berada di riwayat `main`, dan memakai environment `release`.
+  Aktifkan Required reviewers pada environment itu di GitHub agar job signing
+  menunggu persetujuan.
+- README, SECURITY.md, manifest PWA, dan data TTS diselaraskan dengan fitur
+  saat ini (6 game, berhitung 1–10, 87 klip suara).
+
 ## [1.0.10] - 2026-12-13
 
 ### Diubah
@@ -77,8 +109,8 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 
 - Next.js 16.5.1, React/React DOM 19.3.1, framer-motion 15, recharts 3,
   react-resizable-panels 4, react-day-picker 10, lucide-react 1.91.
-- Serwist 9.6.0, Capacitor 9.2.0 (core/android/cli/browser/filesystem), serta
-  seluruh paket Radix UI ke rilis stabil terbaru.
+- Serwist 9.6.0, Capacitor 9 (core/android/cli 9.2.0, browser 9.0.2,
+  filesystem 9.0.0), serta seluruh paket Radix UI ke rilis stabil terbaru.
 - Android: compileSdk/targetSdk 37, AGP 9.5.3, Gradle 9.9.4, google-services
   4.6.0, AndroidX/Activity/Fragment/WebKit/SplashScreen ke versi stabil
   terbaru, referensi modul Cordova dihapus (runtime Cordova kini opsional).
@@ -114,11 +146,6 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 
 ## [1.0.4] - 2026-11-07
 
-### Ditambahkan
-
-- Game **Yuk Menyamakan!** — 4–5 pasangan gambar per ronde; pasangan benar
-  berbunyi ceria dan menyebut nama benda, pasangan salah hanya bergoyang lembut.
-
 ### Diperbaiki
 
 - Menu bisa digulir sehingga kartu teratas tidak terpotong di layar kecil.
@@ -126,21 +153,18 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 - Pembaruan aplikasi: tombol `Perbarui sekarang` membuka tautan APK langsung di
   browser karena GitHub membatasi CORS untuk unduhan otomatis.
 
-### Diubah
-
-- Menggambar memakai mode krayon: warna dilukis di kanvas, garis tepi gambar
-  tetap tajam di atasnya.
-
 ## [1.0.2] - 2026-11-07
 
 ### Ditambahkan
 
-- Game **Yuk Menyamakan!** dengan progress titik warna-warni dan confetti saat
-  semua pasangan ketemu.
+- Game **Yuk Menyamakan!** — 4–5 pasangan gambar per ronde, progress titik
+  warna-warni, dan confetti saat semua pasangan ketemu; pasangan benar
+  berbunyi ceria dan menyebut nama benda, pasangan salah bergoyang lembut.
 
 ### Diubah
 
-- Mode mewarnai krayon pada layar Menggambar.
+- Mode mewarnai krayon pada layar Menggambar: warna dilukis di kanvas, garis
+  tepi gambar tetap tajam di atasnya.
 
 ## [1.0.1] - 2026-11-07
 
@@ -152,5 +176,5 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 
 ### Ditambahkan
 
-- Rilis awal: Menggambar, Berhitung, Belajar Huruf, Membaca, dan Menyamakan,
-  lengkap dengan audio offline, manifest PWA, serta APK Android.
+- Rilis awal: Menggambar, Berhitung, Belajar Huruf, dan Membaca, lengkap
+  dengan audio offline, manifest PWA, serta APK Android.

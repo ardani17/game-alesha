@@ -5,13 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import { Confetti } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
-import {
-  clickSound,
-  popSound,
-  setMuted,
-  tadaSound,
-  undoSound,
-} from "@/lib/sounds";
+import { useMuted } from "@/hooks/use-muted";
+import { clickSound, popSound, tadaSound } from "@/lib/sounds";
 import { playVoice, stopVoice } from "@/lib/tts";
 import WORDS from "@/data/reading.json";
 
@@ -56,16 +51,15 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
 
   const [placed, setPlaced] = useState(0);
   const [usedTiles, setUsedTiles] = useState<number[]>([]);
-  const [muted, setMutedUi] = useState(false);
-  const mutedRef = useRef(false);
+  const { muted, toggle: toggleMute } = useMuted();
   const [done, setDone] = useState(false);
   const [shake, setShake] = useState<number | null>(null);
   const advanceTimer = useRef<number | null>(null);
+  const speechTimer = useRef<number | null>(null);
 
   const kataUrl = `/audio/membaca/kata/${word.word.toLowerCase()}.mp3`;
 
   const sayWord = useCallback(() => {
-    if (mutedRef.current) return;
     playVoice(kataUrl, word.word);
   }, [kataUrl, word.word]);
 
@@ -79,6 +73,7 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
   useEffect(
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+      if (speechTimer.current) window.clearTimeout(speechTimer.current);
       stopVoice();
     },
     []
@@ -86,7 +81,10 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
 
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    if (speechTimer.current) window.clearTimeout(speechTimer.current);
     advanceTimer.current = null;
+    speechTimer.current = null;
+    stopVoice();
     setDone(false);
     setPlaced(0);
     setUsedTiles([]);
@@ -99,12 +97,7 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
     const expected = letters[placed];
     if (ch === expected) {
       popSound(1.2);
-      if (!mutedRef.current) {
-        playVoice(
-          `/audio/membaca/huruf/${encodeURIComponent(ch)}.mp3`,
-          ch
-        );
-      }
+      playVoice(`/audio/membaca/huruf/${encodeURIComponent(ch)}.mp3`, ch);
       const next = placed + 1;
       setPlaced(next);
       setUsedTiles((u) => [...u, tileIdx]);
@@ -112,8 +105,7 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
         setDone(true);
         tadaSound();
         // setelah fanfare: "Hebat! Apel!"
-        window.setTimeout(() => {
-          if (mutedRef.current) return;
+        speechTimer.current = window.setTimeout(() => {
           playVoice(
             ["/audio/berhitung/hebat.mp3", kataUrl],
             `Hebat! ${word.word}!`
@@ -123,24 +115,11 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
       }
     } else {
       // huruf belum tepat: goyang lembut, tanpa hukuman
-      undoSound();
       setShake(tileIdx);
       window.setTimeout(
         () => setShake((s) => (s === tileIdx ? null : s)),
         450
       );
-    }
-  };
-
-  const toggleMute = () => {
-    const next = !muted;
-    setMutedUi(next);
-    mutedRef.current = next;
-    setMuted(next);
-    if (next) {
-      stopVoice();
-    } else {
-      clickSound();
     }
   };
 

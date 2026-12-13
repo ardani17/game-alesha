@@ -3,18 +3,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { ArrowLeft, MoveRight, Volume2, VolumeX } from "lucide-react";
-import { Confetti, SparkleLayer, type SparkleBurst } from "@/components/confetti";
+import { Confetti, SparkleLayer } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
+import { useMuted } from "@/hooks/use-muted";
+import { useSparkleBursts } from "@/hooks/use-sparkle-bursts";
 import {
   clickSound,
   openSound,
   popSound,
-  setMuted,
   tadaSound,
-  undoSound,
 } from "@/lib/sounds";
 import { playVoice, speakFallback, stopVoice } from "@/lib/tts";
-import MATCH_ITEMS from "@/data/matching.json";
+import BENDA from "@/data/benda.json";
 
 /* ---------------------------------- data ---------------------------------- */
 
@@ -31,8 +31,15 @@ const LETTER_COLORS = [
 interface MatchItem {
   name: string;
   emoji: string;
-  audio?: string;
+  audio: string;
 }
+
+/** satu sumber data benda untuk Berhitung & Menyamakan (src/data/benda.json) */
+const MATCH_ITEMS: MatchItem[] = BENDA.map(({ name, emojis, audio }) => ({
+  name,
+  emoji: emojis[0],
+  audio,
+}));
 
 /** PRNG deterministik (mulberry32) — urutan acak stabil, aman untuk hidrasi SSR */
 function mulberry32(seed: number) {
@@ -78,7 +85,6 @@ function makeRound(roundNo: number): Round {
 const DROP_PAD = 24;
 
 /** helper impure di scope modul — hanya dipanggil dari event handler */
-const sparkleId = () => Date.now() + Math.random();
 const pitchJitter = () => Math.random() * 0.1;
 
 /* ---------------------------------- game ---------------------------------- */
@@ -92,15 +98,15 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   const round = useMemo(() => makeRound(roundNo), [roundNo]);
   /** nama item yang sudah jodoh */
   const [matched, setMatched] = useState<string[]>([]);
-  const [muted, setMutedUi] = useState(false);
-  const mutedRef = useRef(false);
-  const [bursts, setBursts] = useState<SparkleBurst[]>([]);
+  const { muted, toggle: toggleMute } = useMuted();
   const [done, setDone] = useState(false);
   const [shake, setShake] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const { bursts, addSparkle } = useSparkleBursts(boardRef);
   const targetRefs = useRef(new Map<string, HTMLDivElement>());
   const advanceTimer = useRef<number | null>(null);
   const shakeTimer = useRef<number | null>(null);
+  const speechTimer = useRef<number | null>(null);
 
   const total = round.cards.length;
 
@@ -109,6 +115,7 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
       if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+      if (speechTimer.current) window.clearTimeout(speechTimer.current);
       stopVoice();
     },
     []
@@ -117,7 +124,6 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   // instruksi singkat setiap ronde baru (fallback Web Speech, tanpa file MP3)
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (mutedRef.current) return;
       speakFallback("Samakan gambar yang sama!");
     }, 450);
     return () => window.clearTimeout(t);
@@ -129,22 +135,12 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
         LETTER_COLORS.length
     ];
 
-  const addSparkle = (clientX: number, clientY: number, color: string) => {
-    const rect = boardRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const id = sparkleId();
-    setBursts((b) => [
-      ...b.slice(-8),
-      { id, x: clientX - rect.left, y: clientY - rect.top, color },
-    ]);
-    window.setTimeout(() => {
-      setBursts((b) => b.filter((s) => s.id !== id));
-    }, 620);
-  };
-
   const nextRound = () => {
     if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    if (speechTimer.current) window.clearTimeout(speechTimer.current);
     advanceTimer.current = null;
+    speechTimer.current = null;
+    stopVoice();
     setDone(false);
     setMatched([]);
     targetRefs.current.clear();
@@ -158,16 +154,27 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     const px = info.point.x - window.scrollX;
     const py = info.point.y - window.scrollY;
 
+    // pilih slot TERDEKAT, bukan yang pertama: toleransi DROP_PAD membuat
+    // kotak tetangga ikut tumpang tindih di layar sempit
     let hit: string | null = null;
+    let best = Number.POSITIVE_INFINITY;
     targetRefs.current.forEach((el, name) => {
-      if (hit || matched.includes(name)) return;
+      if (matched.includes(name)) return;
       const r = el.getBoundingClientRect();
       if (
-        px >= r.left - DROP_PAD &&
-        px <= r.right + DROP_PAD &&
-        py >= r.top - DROP_PAD &&
-        py <= r.bottom + DROP_PAD
+        px < r.left - DROP_PAD ||
+        px > r.right + DROP_PAD ||
+        py < r.top - DROP_PAD ||
+        py > r.bottom + DROP_PAD
       ) {
+        return;
+      }
+      const distance = Math.hypot(
+        px - (r.left + r.width / 2),
+        py - (r.top + r.height / 2)
+      );
+      if (distance < best) {
+        best = distance;
         hit = name;
       }
     });
@@ -179,7 +186,6 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     }
     if (hit !== item.name) {
       // salah pasangan: goyang lembut, tanpa hukuman
-      undoSound();
       setShake(hit);
       if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
       shakeTimer.current = window.setTimeout(() => setShake(null), 480);
@@ -197,33 +203,17 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
       /* vibration not supported */
     }
     // lafalkan nama benda yang berhasil dijodohkan
-    if (!mutedRef.current) {
-      if (item.audio) playVoice(item.audio, item.name);
-      else speakFallback(item.name);
-    }
+    playVoice(item.audio, item.name);
     if (next.length === total) {
       setDone(true);
       tadaSound();
-      window.setTimeout(() => {
-        if (mutedRef.current) return;
+      speechTimer.current = window.setTimeout(() => {
         playVoice(
           "/audio/berhitung/hebat.mp3",
           "Hebat! Semua pasangan ketemu!"
         );
       }, 1000);
       advanceTimer.current = window.setTimeout(nextRound, 5200);
-    }
-  };
-
-  const toggleMute = () => {
-    const next = !muted;
-    setMutedUi(next);
-    mutedRef.current = next;
-    setMuted(next);
-    if (next) {
-      stopVoice();
-    } else {
-      clickSound();
     }
   };
 

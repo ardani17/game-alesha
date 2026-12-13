@@ -25,6 +25,8 @@ android/local.properties
 android/.idea/
 android/app/release.keystore
 android/app/release-signing.gradle
+*.keystore
+*.jks
 
 # production
 /build

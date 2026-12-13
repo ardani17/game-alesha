@@ -1,21 +1,27 @@
-# Security Policy
+# Kebijakan Keamanan
 
-## Supported Versions
+## Versi yang didukung
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+| Versi | Didukung |
+| --- | --- |
+| 1.0.x (rilis terbaru) | :white_check_mark: |
+| < 1.0.0 | :x: |
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Aplikasi ini dirilis sebagai APK lewat GitHub Releases. Selalu gunakan
+rilis terbaru; pembaruan resmi hanya ditandatangani dengan keystore proyek.
 
-## Reporting a Vulnerability
+## Melaporkan kerentanan
 
-Use this section to tell people how to report a vulnerability.
+Jangan membuka issue publik untuk masalah keamanan. Gunakan
+**GitHub Security Advisories** pada repo ini (tab *Security* →
+*Report a vulnerability*) agar laporan bersifat privat.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Sertakan:
+
+- versi aplikasi (terlihat di menu, mis. `v1.0.10`) dan jenis perangkat;
+- langkah reproduksi yang paling kecil;
+- dampak yang terlihat (data yang terbaca/berubah, akses yang didapat);
+- bila ada, berkas atau baris kode yang dicurigai.
+
+Laporan akan ditinjau secara wajar; perbaikan dirilis lewat tag `v*`
+berikutnya. Mohon beri waktu sebelum mempublikasikan detail.

@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Game Alesha",
     short_name: "Game Alesha",
     description:
-      "Permainan balita: menggambar & mewarnai, berhitung 1–10, dan belajar huruf A–Z. Bisa diinstal dan jalan offline.",
+      "Permainan balita: menggambar & mewarnai, berhitung 1–10, belajar huruf A–Z, membaca kata, menyamakan gambar, dan susun kucing. Bisa diinstal dan jalan offline.",
     id: "/",
     start_url: "/",
     scope: "/",

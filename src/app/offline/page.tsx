@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Offline — Yuk Mewarnai!",
+  title: "Offline — Game Alesha",
 };
 
 export default function OfflinePage() {

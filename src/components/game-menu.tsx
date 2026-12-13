@@ -58,34 +58,88 @@ type UpdState =
   | { status: "gagal"; msg: string; halaman?: string; apkUrl?: string };
 
 /** "1.2.0" > "1.1.9"? bandingkan per bagian angka */
+function versionParts(v: string): [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
+  return match
+    ? [Number(match[1]), Number(match[2]), Number(match[3])]
+    : null;
+}
+
 function isNewer(a: string, b: string) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
+  const pa = versionParts(a);
+  const pb = versionParts(b);
+  if (!pa || !pb) return false;
   for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+    if (pa[i] !== pb[i]) return pa[i] > pb[i];
   }
   return false;
+}
+
+/**
+ * Hanya tautan rilis HTTPS di domain GitHub yang boleh dibuka/diunduh.
+ * Field ini datang dari respons API, bukan dari bundle.
+ */
+function trustedGithubUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    const host = url.hostname.toLowerCase();
+    const allowed =
+      host === "github.com" ||
+      host.endsWith(".github.com") ||
+      host === "githubusercontent.com" ||
+      host.endsWith(".githubusercontent.com");
+    return allowed ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** baca dokumen rilis GitHub tanpa mempercayai bentuk JSON-nya */
+function readRelease(raw: unknown): RilisInfo | null {
+  if (!raw || typeof raw !== "object" || !("tag_name" in raw)) return null;
+  const tag = typeof raw.tag_name === "string" ? raw.tag_name : "";
+  const versi = tag.replace(/^v/, "").trim();
+  if (!versi) return null;
+  const halaman =
+    "html_url" in raw ? trustedGithubUrl(raw.html_url) : null;
+  let apkUrl: string | null = null;
+  if ("assets" in raw && Array.isArray(raw.assets)) {
+    for (const asset of raw.assets) {
+      if (!asset || typeof asset !== "object" || !("name" in asset)) continue;
+      if (typeof asset.name !== "string" || !asset.name.toLowerCase().endsWith(".apk")) {
+        continue;
+      }
+      const candidate =
+        "browser_download_url" in asset
+          ? trustedGithubUrl(asset.browser_download_url)
+          : null;
+      if (candidate) {
+        apkUrl = candidate;
+        break;
+      }
+    }
+  }
+  return {
+    versi,
+    halaman:
+      halaman ?? `https://github.com/${APP_CONFIG.githubRepo}/releases/latest`,
+    apkUrl,
+  };
 }
 
 async function ambilRilisTerbaru(): Promise<RilisInfo | null> {
   const repo = APP_CONFIG.githubRepo;
   if (!repo || repo === "USERNAME/REPO") return null;
-  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    headers: { Accept: "application/vnd.github+json" },
+    cache: "no-store",
+  });
   if (!r.ok) throw new Error(String(r.status));
-  const rel = (await r.json()) as {
-    tag_name?: string;
-    html_url?: string;
-    assets?: { name?: string; browser_download_url?: string }[];
-  };
-  const versi = String(rel.tag_name ?? "").replace(/^v/, "");
-  const apk = (rel.assets ?? []).find((a) =>
-    a.name?.toLowerCase().endsWith(".apk")
-  );
-  return {
-    versi,
-    halaman: rel.html_url ?? `https://github.com/${repo}/releases/latest`,
-    apkUrl: apk?.browser_download_url ?? null,
-  };
+  const rilis = readRelease(await r.json());
+  if (!rilis) throw new Error("rilis tidak valid");
+  return rilis;
 }
 
 async function cekPembaruan(): Promise<UpdState> {
@@ -106,39 +160,9 @@ async function cekPembaruan(): Promise<UpdState> {
   }
 }
 
-/** Unduh blob dengan laporan progres (bila server mengirim content-length). */
-async function unduhDenganProgres(
-  url: string,
-  onPct: (n: number) => void
-): Promise<Blob> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const total = Number(res.headers.get("content-length") ?? 0);
-  if (!res.body || !total) return res.blob();
-  const reader = res.body.getReader();
-  const parts: BlobPart[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      parts.push(value);
-      got += value.byteLength;
-      onPct(Math.min(99, Math.round((got / total) * 100)));
-    }
-  }
-  onPct(100);
-  return new Blob(parts, { type: "application/vnd.android.package-archive" });
-}
-
-function blobKeBase64(b: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(String(fr.result).split(",")[1] ?? "");
-    fr.onerror = () => reject(new Error("gagal membaca berkas unduhan"));
-    fr.readAsDataURL(b);
-  });
-}
+const APK_DIR = "updates";
+const APK_FILE = "pembaruan-gamealesha.apk";
+const APK_PATH = `${APK_DIR}/${APK_FILE}`;
 
 /** Main menu: pick a game. Styled like the coloring gallery for one coherent look. */
 export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
@@ -148,16 +172,27 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
 
   // cek rilis GitHub otomatis saat aplikasi dibuka (tanpa mengganggu offline)
   useEffect(() => {
+    let alive = true;
     const t = window.setTimeout(async () => {
       if (!navigator.onLine) return;
-      setUpd(await cekPembaruan());
+      const next = await cekPembaruan();
+      // jangan menimpa status unduh/pasang yang mungkin sudah dimulai
+      if (alive) setUpd((cur) => (cur.status === "idle" ? next : cur));
     }, 1500);
-    return () => window.clearTimeout(t);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
   }, []);
 
+  const busy =
+    upd.status === "cek" || upd.status === "unduh" || upd.status === "pasang";
+
   const onCekUpdate = async () => {
+    if (busy) return;
     setUpd({ status: "cek" });
-    setUpd(await cekPembaruan());
+    const next = await cekPembaruan();
+    setUpd((cur) => (cur.status === "cek" ? next : cur));
   };
 
   /**
@@ -171,24 +206,47 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
       await Browser.open({ url: rilis.apkUrl ?? rilis.halaman });
       return;
     }
+    let progress: { remove: () => Promise<void> } | null = null;
     try {
       setUpd({ status: "unduh", pct: 0 });
-      const blob = await unduhDenganProgres(rilis.apkUrl, (pct) =>
-        setUpd((u) => (u.status === "unduh" ? { status: "unduh", pct } : u))
-      );
-      const base64 = await blobKeBase64(blob);
-      const w = await Filesystem.writeFile({
-        path: "pembaruan-gamealesha.apk",
+      // Unduhan native lewat Filesystem (tidak kena CORS WebView) + progres.
+      // FileTransfer adalah pengganti resmi, tetapi pada Android < 30 plugin
+      // itu meminta izin storage bahkan untuk cache privat; Filesystem tetap
+      // dipakai agar update jalan di Android 8–10 tanpa izin tambahan.
+      progress = await Filesystem.addListener("progress", (p) => {
+        if (p.contentLength <= 0) return;
+        const pct = Math.min(99, Math.round((p.bytes / p.contentLength) * 100));
+        setUpd((u) => (u.status === "unduh" ? { status: "unduh", pct } : u));
+      });
+      // downloadFile tidak membuat subfolder; siapkan cache/updates/ dulu
+      await Filesystem.mkdir({
+        path: APK_DIR,
         directory: Directory.Cache,
-        data: base64,
+        recursive: true,
+      }).catch(() => {
+        /* folder sudah ada */
+      });
+      await Filesystem.downloadFile({
+        url: rilis.apkUrl,
+        path: APK_PATH,
+        directory: Directory.Cache,
+        progress: true,
+        connectTimeout: 30_000,
+        readTimeout: 60_000,
+      });
+      const { uri } = await Filesystem.getUri({
+        path: APK_PATH,
+        directory: Directory.Cache,
       });
       setUpd({ status: "pasang" });
-      await InstallApk.install({ uri: w.uri });
-      // pemasang sistem terbuka; pengguna tinggal konfirmasi "Install"
+      await InstallApk.install({ uri });
+      // pemasang sistem terbuka; bila pengguna membatalkan, izinkan cek lagi
+      setUpd({
+        status: "ok",
+        msg: "Pemasang dibuka — konfirmasi Install, atau cek lagi bila batal.",
+      });
     } catch {
-      // GitHub tidak mengizinkan CORS untuk berkas rilis, jadi fetch dari
-      // WebView selalu gagal — serahkan ke browser sistem lewat tautan APK
-      // langsung (unduhan browser tidak terkena batas CORS).
+      // jaringan/perangkat menolak unduhan native — serahkan ke browser sistem
       if (rilis.apkUrl && navigator.onLine) {
         try {
           await Browser.open({ url: rilis.apkUrl });
@@ -209,10 +267,20 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
         apkUrl: rilis.apkUrl,
         halaman: rilis.halaman,
       });
+    } finally {
+      if (progress) {
+        try {
+          await progress.remove();
+        } catch {
+          /* listener sudah lepas */
+        }
+      }
     }
   };
 
   const pick = (game: MenuPick) => {
+    // jangan unmount menu di tengah unduhan/pemasangan APK
+    if (upd.status === "unduh" || upd.status === "pasang") return;
     openSound();
     onPick(game);
   };
@@ -457,7 +525,7 @@ export function GameMenu({ onPick }: { onPick: (game: MenuPick) => void }) {
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={onCekUpdate}
-            disabled={upd.status === "cek"}
+            disabled={busy}
             aria-label="Cek pembaruan"
             className="flex items-center gap-2 rounded-full bg-white/80 px-5 py-2 text-sm font-bold text-[#9a8757] shadow-sm ring-1 ring-amber-100 transition-colors hover:bg-white disabled:opacity-60"
           >

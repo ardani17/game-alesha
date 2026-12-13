@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { ToolButton } from "@/components/tool-button";
-import { clickSound, popSound, setMuted } from "@/lib/sounds";
+import { useMuted } from "@/hooks/use-muted";
+import { clickSound, popSound } from "@/lib/sounds";
 import { playVoice, stopVoice } from "@/lib/tts";
 import LETTERS from "@/data/letters.json";
 
@@ -30,15 +31,13 @@ const LETTER_COLORS = [
  */
 export function LettersGame({ onExit }: { onExit: () => void }) {
   const [index, setIndex] = useState(0);
-  const [muted, setMutedUi] = useState(false);
-  const mutedRef = useRef(false);
+  const { muted, toggle: toggleMute } = useMuted();
   const cur = LETTERS[index];
   const color = LETTER_COLORS[index % LETTER_COLORS.length];
   const lowerColor = LETTER_COLORS[(index + 3) % LETTER_COLORS.length];
 
   const say = useCallback((ch: string) => {
     const c = LETTERS.find((l) => l.ch === ch) ?? LETTERS[0];
-    if (mutedRef.current) return;
     // MP3 neural Bahasa Indonesia; jatuh ke Web Speech bila file hilang
     playVoice(
       `/audio/huruf/${encodeURIComponent(c.ch)}.mp3`,
@@ -74,18 +73,6 @@ export function LettersGame({ onExit }: { onExit: () => void }) {
   const tapCard = () => {
     popSound(1.1);
     say(cur.ch);
-  };
-
-  const toggleMute = () => {
-    const next = !muted;
-    setMutedUi(next);
-    mutedRef.current = next;
-    setMuted(next);
-    if (next) {
-      stopVoice();
-    } else {
-      clickSound();
-    }
   };
 
   return (
