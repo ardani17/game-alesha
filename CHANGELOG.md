@@ -4,6 +4,17 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.6] - 2026-12-13
+
+### Ditambahkan
+
+- Game **Susun Kucing** — pindahkan kucing teratas antar rak sampai tiap rak
+  berisi tiga kucing sewarna atau kosong. Tiga level dengan jumlah rak
+  bertambah (4, 5, 6), kucing di bawah tumpukan tersembunyi sebagai tanda
+  tanya dan tersingkap saat menjadi teratas. Ketuk rak lalu ketuk rak tujuan;
+  bunyi ceria saat berhasil, getar suara saat langkah ditolak, confetti saat
+  level selesai. Kartu pratinjau ditambahkan ke menu utama.
+
 ## [1.0.5] - 2026-12-13
 
 ### Diperbarui
