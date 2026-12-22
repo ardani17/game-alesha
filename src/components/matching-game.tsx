@@ -124,7 +124,7 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   // instruksi singkat setiap ronde baru (fallback Web Speech, tanpa file MP3)
   useEffect(() => {
     const t = window.setTimeout(() => {
-      speakFallback("Samakan gambar yang sama!");
+      void speakFallback("Samakan gambar yang sama!");
     }, 450);
     return () => window.clearTimeout(t);
   }, [roundNo]);
