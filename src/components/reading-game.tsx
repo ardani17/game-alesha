@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import { Confetti } from "@/components/confetti";
 import { ToolButton } from "@/components/tool-button";
 import { useMuted } from "@/hooks/use-muted";
-import { useSpeechTimer } from "@/hooks/use-speech-timer";
-import { clickSound, popSound, tadaSound } from "@/lib/sounds";
+import { clickSound, isMuted, popSound, tadaSound } from "@/lib/sounds";
 import { playVoice, stopVoice } from "@/lib/tts";
+import { readingClips } from "@/lib/reading-voice";
 import WORDS from "@/data/reading.json";
 
 const LETTER_COLORS = [
@@ -34,12 +34,23 @@ function tilesForRound(word: string, no: number) {
   return [...letters.slice(rot), ...letters.slice(0, rot)];
 }
 
+/** batas waktu minimum 4600 ms sejak ketukan terakhir kata lengkap */
+function completeDeadline() {
+  return Date.now() + 4600;
+}
+
+/** sisa waktu minimum, atau 750 ms untuk fanfare bila klip lebih lambat */
+function advanceDelay(deadline: number) {
+  return Math.max(750, deadline - Date.now());
+}
+
 /* ---------------------------------- game ---------------------------------- */
 
 /**
  * Yuk Membaca! — gambar menjadi petunjuk, huruf tersusun acak; sentuh
- * huruf satu per satu sesuai urutan kata. Setiap huruf dilafalkan, dan
- * kata utuh diucapkan saat selesai disusun.
+ * huruf satu per satu sesuai urutan kata. Tiap ketukan benar dilafalkan
+ * berurutan tanpa saling memotong: huruf pertama dan terakhir menyebut
+ * nama kata, huruf terakhir menutup dengan "Hebat!".
  */
 export function ReadingGame({ onExit }: { onExit: () => void }) {
   const [roundNo, setRoundNo] = useState(0);
@@ -53,29 +64,47 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
   const [placed, setPlaced] = useState(0);
   const [usedTiles, setUsedTiles] = useState<number[]>([]);
   const { muted, toggle: toggleMute } = useMuted();
-  const { schedule: speakLater, cancel: cancelSpeech } = useSpeechTimer();
   const [done, setDone] = useState(false);
   const [shake, setShake] = useState<number | null>(null);
   const advanceTimer = useRef<number | null>(null);
   const shakeTimer = useRef<number | null>(null);
+  /** generasi suara: naik saat mute/batal agar kelanjutan antrean lama tidak berbunyi */
+  const voiceEpoch = useRef(0);
+  /** promise klip terakhir yang masih berjalan/antre; null bila antrean kosong */
+  const voiceTail = useRef<Promise<void> | null>(null);
+  /** identitas ronde: naik saat ganti ronde/unmount, terpisah dari mute */
+  const roundEpoch = useRef(0);
 
   const kataUrl = `/audio/membaca/kata/${word.word.toLowerCase()}.mp3`;
 
-  const sayWord = useCallback(() => {
-    playVoice(kataUrl, word.word);
-  }, [kataUrl, word.word]);
+  // antrekan klip berurutan; klip pertama antrean mulai langsung pada ketukan
+  const enqueueVoice = (clips: [string, string][]) => {
+    if (isMuted()) return;
+    const epoch = voiceEpoch.current;
+    for (const [url, text] of clips) {
+      const prev = voiceTail.current;
+      const play = () =>
+        voiceEpoch.current === epoch ? playVoice(url, text) : Promise.resolve();
+      const next = prev ? prev.then(play) : play();
+      const tail = next.then(
+        () => undefined,
+        () => undefined
+      );
+      voiceTail.current = tail;
+      void tail.then(() => {
+        if (voiceTail.current === tail) voiceTail.current = null;
+      });
+    }
+  };
 
-  // ucapkan kata setiap ronde baru
-  useEffect(() => {
-    const t = window.setTimeout(sayWord, 450);
-    return () => window.clearTimeout(t);
-  }, [roundNo, sayWord]);
-
-  // never leave a pending auto-advance behind
+  // never leave pending timers/voice/queue behind
   useEffect(
     () => () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
       if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+      roundEpoch.current++;
+      voiceEpoch.current++;
+      voiceTail.current = null;
       stopVoice();
     },
     []
@@ -86,7 +115,9 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
     if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
     advanceTimer.current = null;
     shakeTimer.current = null;
-    cancelSpeech();
+    roundEpoch.current++;
+    voiceEpoch.current++;
+    voiceTail.current = null;
     stopVoice();
     setShake(null);
     setDone(false);
@@ -96,26 +127,42 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
     clickSound();
   };
 
+  // tunggu antrean selesai, sisa waktu minimum 4600 ms, dan sisakan 750 ms untuk fanfare
+  const scheduleAdvance = (deadline: number, round: number) => {
+    if (roundEpoch.current !== round) return;
+    const delay = advanceDelay(deadline);
+    advanceTimer.current = window.setTimeout(() => {
+      advanceTimer.current = null;
+      if (roundEpoch.current !== round) return;
+      nextRound();
+    }, delay);
+  };
+
+  const sayWord = () => {
+    if (done || voiceTail.current) return;
+    enqueueVoice([[kataUrl, word.word]]);
+  };
+
   const tapTile = (ch: string, tileIdx: number) => {
     if (done) return;
     const expected = letters[placed];
     if (ch === expected) {
       popSound(1.2);
-      playVoice(`/audio/membaca/huruf/${encodeURIComponent(ch)}.mp3`, ch);
+      enqueueVoice(readingClips(word.word, placed));
       const next = placed + 1;
       setPlaced(next);
       setUsedTiles((u) => [...u, tileIdx]);
       if (next === letters.length) {
         setDone(true);
-        tadaSound();
-        // setelah fanfare: "Hebat! Apel!"
-        speakLater(1000, () => {
-          playVoice(
-            ["/audio/berhitung/hebat.mp3", kataUrl],
-            `Hebat! ${word.word}!`
-          );
+        const deadline = completeDeadline();
+        const round = roundEpoch.current;
+        const voice = voiceEpoch.current;
+        const tail = voiceTail.current ?? Promise.resolve();
+        void tail.then(() => {
+          if (roundEpoch.current !== round) return;
+          if (voiceEpoch.current === voice) tadaSound();
+          scheduleAdvance(deadline, round);
         });
-        advanceTimer.current = window.setTimeout(nextRound, 4600);
       }
     } else {
       // huruf belum tepat: goyang lembut, tanpa hukuman
@@ -160,7 +207,16 @@ export function ReadingGame({ onExit }: { onExit: () => void }) {
           </p>
         </div>
 
-        <ToolButton label={muted ? "Nyalakan suara" : "Matikan suara"} onClick={toggleMute}>
+        <ToolButton
+          label={muted ? "Nyalakan suara" : "Matikan suara"}
+          onClick={() => {
+            if (!muted) {
+              voiceEpoch.current++;
+              voiceTail.current = null;
+            }
+            toggleMute();
+          }}
+        >
           {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}
         </ToolButton>
       </header>

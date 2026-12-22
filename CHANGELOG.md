@@ -4,6 +4,30 @@ Semua perubahan penting pada Game Alesha. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan versi mengikuti
 [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.12] - 2026-12-22
+
+### Diubah
+
+- **Membaca**: tiap ketukan huruf benar hanya melafalkan hurufnya, kecuali
+  huruf pertama dan terakhir yang juga menyebut nama kata — untuk "Nanas"
+  menjadi "Nanas, N", "A", "N", "A", lalu "S, Nanas, Hebat!". Nama kata
+  tidak lagi berbunyi otomatis saat ronde dibuka; kartu gambar tetap
+  memutarnya saat disentuh bila antrean suara sedang kosong.
+- Klip suara per ketukan diantrekan berurutan sehingga ketukan cepat dan
+  ketukan kartu saat mengeja tidak saling memotong. Ronde tetap maju
+  otomatis paling cepat 4600 ms sejak ketukan terakhir dan setelah antrean
+  selesai, menyisakan 750 ms untuk fanfare "Hebat!" yang kini berbunyi
+  sesudah pujian.
+
+### Diperbaiki
+
+- Fallback Web Speech API kini ditunggu sampai selesai sebelum klip
+  berikutnya diputar; bila klip huruf gagal diputar, huruf tetap diucapkan
+  lewat Web Speech (bila tersedia) lalu penutup kata tetap berjalan.
+- Mute, "Lagi", dan kembali ke menu menghentikan antrean suara dan timer
+  ronde lama secara bersih; mengaktifkan suara kembali tidak melanjutkan
+  antrean lama.
+
 ## [1.0.11] - 2026-12-14
 
 ### Diperbaiki

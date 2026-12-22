@@ -44,13 +44,25 @@ function resolveIndonesianVoice(): SpeechSynthesisVoice | null {
 }
 
 /** Fallback terakhir: Web Speech API dengan voice Indonesia bila tersedia. */
-export function speakFallback(text: string) {
-  if (isMuted()) return;
+export function speakFallback(text: string): Promise<void> {
+  if (isMuted()) return Promise.resolve();
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return Promise.resolve();
+  }
+  const { promise, resolve } = Promise.withResolvers<void>();
+  let settled = false;
+  let u: SpeechSynthesisUtterance | null = null;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    if (activeFinish === finish) activeFinish = null;
+    if (u) u.onend = u.onerror = null;
+    resolve();
+  };
   try {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    u = new SpeechSynthesisUtterance(text);
     u.lang = "id-ID";
     const voice = resolveIndonesianVoice();
     if (voice) {
@@ -63,10 +75,14 @@ export function speakFallback(text: string) {
     }
     u.rate = 0.85;
     u.pitch = 1.15;
+    activeFinish = finish;
+    u.onend = finish;
+    u.onerror = finish;
     synth.speak(u);
   } catch {
-    /* speech not available on this device */
+    finish();
   }
+  return promise;
 }
 
 /* -------------------------- pemutar MP3 berantai -------------------------- */
@@ -157,7 +173,7 @@ export async function playVoice(
     const ok = await playClipAndWait(url);
     if (my !== token) return;
     if (!ok) {
-      if (fallbackText) speakFallback(fallbackText);
+      if (fallbackText) await speakFallback(fallbackText);
       return;
     }
   }
